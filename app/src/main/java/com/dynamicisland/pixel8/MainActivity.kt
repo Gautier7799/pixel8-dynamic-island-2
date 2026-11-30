@@ -1,5 +1,7 @@
 package com.dynamicisland.pixel8
 
+import com.novaisland.pro.R
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
