@@ -8,6 +8,14 @@ import android.service.notification.StatusBarNotification
 
 class NovaNotificationListener : NotificationListenerService() {
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        // Rehydrate the island with notifications that were already active before reconnect.
+        activeNotifications?.forEach { notification ->
+            runCatching { onNotificationPosted(notification) }
+        }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         // Never mirror this app's own foreground/service notifications.
         if (sbn.packageName == packageName) return
