@@ -178,6 +178,7 @@ class NovaIslandService : AccessibilityService() {
             "height" -> islandHeightState.value = sharedPreferences.getInt("height", 28).dp
             "island_color" -> islandBackgroundColorState.value = runCatching { Color(android.graphics.Color.parseColor(sharedPreferences.getString("island_color", "#000000") ?: "#000000")) }.getOrDefault(Color.Black)
             "island_opacity" -> islandBackgroundOpacityState.value = (sharedPreferences.getInt("island_opacity", 100).coerceIn(20, 100) / 100f)
+            "auto_dismiss" -> if (!sharedPreferences.getBoolean("auto_dismiss", true)) handler.removeCallbacks(collapseRunnable)
             "pos_x" -> {
                 if (::params.isInitialized && ::composeView.isInitialized && overlayAdded) {
                     params.x = sharedPreferences.getInt("pos_x", 0)
