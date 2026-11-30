@@ -203,6 +203,8 @@ class NovaIslandService : AccessibilityService() {
     private val islandHeightState = mutableStateOf(28.dp)
     private val islandBackgroundColorState = mutableStateOf(Color.Black)
     private val islandBackgroundOpacityState = mutableStateOf(1f)
+    private val notificationGlowVisibleState = mutableStateOf(false)
+    private val notificationGlowColorState = mutableStateOf(Color.White)
     private val gestureNavigationState = mutableStateOf(true)
     private val longPressEnabledState = mutableStateOf(true)
     private val swipeCollapseEnabledState = mutableStateOf(true)
@@ -213,6 +215,7 @@ class NovaIslandService : AccessibilityService() {
     private val adaptiveColorsState = mutableStateOf(true)
 
     private val handler = Handler(Looper.getMainLooper())
+    private val notificationGlowRunnable = Runnable { notificationGlowVisibleState.value = false }
     private var activeMediaController: MediaController? = null
 
     private val mediaProgressRunnable = object : Runnable {
@@ -399,6 +402,14 @@ class NovaIslandService : AccessibilityService() {
                     secondaryActionLabel = intent.getStringExtra("secondaryActionLabel").orEmpty()
                 )
                 handler.removeCallbacks(expandedCollapseRunnable)
+                if (type != "MUSIC" && type != "BATTERY" &&
+                    prefs.getBoolean("notification_edge_glow", true)
+                ) {
+                    notificationGlowColorState.value = event.color
+                    notificationGlowVisibleState.value = true
+                    handler.removeCallbacks(notificationGlowRunnable)
+                    handler.postDelayed(notificationGlowRunnable, 1500L)
+                }
                 upsertEvent(event)
                 if (type == "MUSIC") {
                     if (mediaToken != null) bindMediaController(mediaToken)
@@ -444,6 +455,10 @@ class NovaIslandService : AccessibilityService() {
             "show_call_actions" -> showCallActionsState.value = sharedPreferences.getBoolean("show_call_actions", true)
             "glass_effect" -> glassEffectState.value = sharedPreferences.getBoolean("glass_effect", true)
             "adaptive_colors" -> adaptiveColorsState.value = sharedPreferences.getBoolean("adaptive_colors", true)
+            "notification_edge_glow" -> if (!sharedPreferences.getBoolean("notification_edge_glow", true)) {
+                handler.removeCallbacks(notificationGlowRunnable)
+                notificationGlowVisibleState.value = false
+            }
             "max_live_activities" -> {
                 val updated = activeEventsState.value.take(sharedPreferences.getInt("max_live_activities", 3).coerceIn(1, 3))
                 activeEventsState.value = updated
@@ -571,6 +586,8 @@ class NovaIslandService : AccessibilityService() {
                 showCallActions = showCallActionsState.value,
                 glassEffect = glassEffectState.value,
                 adaptiveColors = adaptiveColorsState.value,
+                notificationGlowVisible = notificationGlowVisibleState.value,
+                notificationGlowColor = notificationGlowColorState.value,
                 onIdleClick = handleIdleClick,
                 onExpandClick = { expandCurrentEvent() },
                 onLongPress = {
@@ -676,6 +693,8 @@ fun NovaIslandContent(
     showCallActions: Boolean,
     glassEffect: Boolean,
     adaptiveColors: Boolean,
+    notificationGlowVisible: Boolean,
+    notificationGlowColor: Color,
     onIdleClick: () -> Unit,
     onExpandClick: () -> Unit,
     onLongPress: () -> Unit,
@@ -792,6 +811,20 @@ fun NovaIslandContent(
                 }
             )
     ) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = notificationGlowVisible,
+            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 4.dp),
+            enter = fadeIn(tween(140)) + expandHorizontally(tween(180)),
+            exit = fadeOut(tween(500)) + shrinkHorizontally(tween(420))
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(animatedWidth * 0.42f)
+                    .height(3.dp)
+                    .shadow(10.dp, CircleShape)
+                    .background(notificationGlowColor, CircleShape)
+            )
+        }
         // COMPACT MODE
         androidx.compose.animation.AnimatedVisibility(
             visible = mode == IslandMode.EVENT_COMPACT, 
