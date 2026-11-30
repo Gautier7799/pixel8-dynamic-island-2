@@ -143,7 +143,8 @@ class NovaIslandService : AccessibilityService() {
     private val selectedEventIndexState = mutableStateOf(0)
 
     private fun upsertEvent(event: IslandEvent) {
-        val updated = (listOf(event) + activeEventsState.value.filterNot { it.id == event.id }).take(3)
+        val maxActivities = if (::prefs.isInitialized) prefs.getInt("max_live_activities", 3).coerceIn(1, 3) else 3
+        val updated = (listOf(event) + activeEventsState.value.filterNot { it.id == event.id }).take(maxActivities)
         activeEventsState.value = updated
         selectedEventIndexState.value = 0
         currentEventState.value = event
@@ -194,6 +195,14 @@ class NovaIslandService : AccessibilityService() {
     private val islandHeightState = mutableStateOf(28.dp)
     private val islandBackgroundColorState = mutableStateOf(Color.Black)
     private val islandBackgroundOpacityState = mutableStateOf(1f)
+    private val gestureNavigationState = mutableStateOf(true)
+    private val longPressEnabledState = mutableStateOf(true)
+    private val swipeCollapseEnabledState = mutableStateOf(true)
+    private val showMediaArtworkState = mutableStateOf(true)
+    private val showMediaTimelineState = mutableStateOf(true)
+    private val showCallActionsState = mutableStateOf(true)
+    private val glassEffectState = mutableStateOf(true)
+    private val adaptiveColorsState = mutableStateOf(true)
 
     private val handler = Handler(Looper.getMainLooper())
     private var activeMediaController: MediaController? = null
@@ -409,6 +418,23 @@ class NovaIslandService : AccessibilityService() {
             "height" -> islandHeightState.value = sharedPreferences.getInt("height", 28).dp
             "island_color" -> islandBackgroundColorState.value = runCatching { Color(android.graphics.Color.parseColor(sharedPreferences.getString("island_color", "#000000") ?: "#000000")) }.getOrDefault(Color.Black)
             "island_opacity" -> islandBackgroundOpacityState.value = (sharedPreferences.getInt("island_opacity", 100).coerceIn(20, 100) / 100f)
+            "gesture_navigation" -> gestureNavigationState.value = sharedPreferences.getBoolean("gesture_navigation", true)
+            "long_press_gesture" -> longPressEnabledState.value = sharedPreferences.getBoolean("long_press_gesture", true)
+            "swipe_collapse_gesture" -> swipeCollapseEnabledState.value = sharedPreferences.getBoolean("swipe_collapse_gesture", true)
+            "show_media_artwork" -> showMediaArtworkState.value = sharedPreferences.getBoolean("show_media_artwork", true)
+            "show_media_timeline" -> showMediaTimelineState.value = sharedPreferences.getBoolean("show_media_timeline", true)
+            "show_call_actions" -> showCallActionsState.value = sharedPreferences.getBoolean("show_call_actions", true)
+            "glass_effect" -> glassEffectState.value = sharedPreferences.getBoolean("glass_effect", true)
+            "adaptive_colors" -> adaptiveColorsState.value = sharedPreferences.getBoolean("adaptive_colors", true)
+            "max_live_activities" -> {
+                val updated = activeEventsState.value.take(sharedPreferences.getInt("max_live_activities", 3).coerceIn(1, 3))
+                activeEventsState.value = updated
+                if (updated.none { it.id == currentEventState.value.id }) {
+                    selectedEventIndexState.value = 0
+                    currentEventState.value = updated.firstOrNull() ?: IslandEvent()
+                    islandModeState.value = if (updated.isEmpty()) IslandMode.IDLE else IslandMode.EVENT_COMPACT
+                }
+            }
             "auto_dismiss" -> if (!sharedPreferences.getBoolean("auto_dismiss", true)) handler.removeCallbacks(collapseRunnable)
             "pos_x" -> {
                 if (::params.isInitialized && ::composeView.isInitialized && overlayAdded) {
@@ -439,6 +465,14 @@ class NovaIslandService : AccessibilityService() {
         islandHeightState.value = prefs.getInt("height", 28).dp
         islandBackgroundColorState.value = runCatching { Color(android.graphics.Color.parseColor(prefs.getString("island_color", "#000000") ?: "#000000")) }.getOrDefault(Color.Black)
         islandBackgroundOpacityState.value = prefs.getInt("island_opacity", 100).coerceIn(20, 100) / 100f
+        gestureNavigationState.value = prefs.getBoolean("gesture_navigation", true)
+        longPressEnabledState.value = prefs.getBoolean("long_press_gesture", true)
+        swipeCollapseEnabledState.value = prefs.getBoolean("swipe_collapse_gesture", true)
+        showMediaArtworkState.value = prefs.getBoolean("show_media_artwork", true)
+        showMediaTimelineState.value = prefs.getBoolean("show_media_timeline", true)
+        showCallActionsState.value = prefs.getBoolean("show_call_actions", true)
+        glassEffectState.value = prefs.getBoolean("glass_effect", true)
+        adaptiveColorsState.value = prefs.getBoolean("adaptive_colors", true)
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         composeView = ComposeView(this).apply {
@@ -498,6 +532,14 @@ class NovaIslandService : AccessibilityService() {
                 baseHeight = islandHeightState.value,
                 backgroundColor = islandBackgroundColorState.value,
                 backgroundOpacity = islandBackgroundOpacityState.value,
+                gestureNavigationEnabled = gestureNavigationState.value,
+                longPressEnabled = longPressEnabledState.value,
+                swipeCollapseEnabled = swipeCollapseEnabledState.value,
+                showMediaArtwork = showMediaArtworkState.value,
+                showMediaTimeline = showMediaTimelineState.value,
+                showCallActions = showCallActionsState.value,
+                glassEffect = glassEffectState.value,
+                adaptiveColors = adaptiveColorsState.value,
                 onIdleClick = {
                     if (currentEventState.value.title.isEmpty() || currentEventState.value.text.isEmpty()) {
                         currentEventState.value = IslandEvent("MSG", "NOVA System", "Aucune nouvelle notification", "📫", "#FFFFFF", null)
@@ -600,6 +642,14 @@ fun NovaIslandContent(
     baseHeight: Dp,
     backgroundColor: Color,
     backgroundOpacity: Float,
+    gestureNavigationEnabled: Boolean,
+    longPressEnabled: Boolean,
+    swipeCollapseEnabled: Boolean,
+    showMediaArtwork: Boolean,
+    showMediaTimeline: Boolean,
+    showCallActions: Boolean,
+    glassEffect: Boolean,
+    adaptiveColors: Boolean,
     onIdleClick: () -> Unit,
     onExpandClick: () -> Unit,
     onLongPress: () -> Unit,
@@ -644,7 +694,7 @@ fun NovaIslandContent(
     val alpha by animateFloatAsState(targetValue = 1f, animationSpec = tween(220), label = "island-alpha")
     val islandShape = RoundedCornerShape(cornerRadius)
     val secondaryTextColor = if (backgroundColor.luminance() > 0.52f) Color.DarkGray else Color.LightGray
-    val adaptiveEventColor = if (backgroundColor.luminance() > 0.52f && event.color.luminance() > 0.62f) {
+    val adaptiveEventColor = if (adaptiveColors && backgroundColor.luminance() > 0.52f && event.color.luminance() > 0.62f) {
         Color(0xFF1565C0)
     } else event.color
     val glassGradient = Brush.verticalGradient(
@@ -665,32 +715,36 @@ fun NovaIslandContent(
         modifier = Modifier
             .size(animatedWidth, animatedHeight) 
             .alpha(alpha)
-            .pointerInput(eventCount, selectedEventIndex) {
-                var dragDistance = 0f
-                detectHorizontalDragGestures(
-                    onHorizontalDrag = { change, dragAmount ->
-                        dragDistance += dragAmount
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        if (dragDistance <= -48f) onNextEvent()
-                        else if (dragDistance >= 48f) onPreviousEvent()
-                    }
-                )
+            .pointerInput(eventCount, selectedEventIndex, gestureNavigationEnabled) {
+                if (gestureNavigationEnabled) {
+                    var dragDistance = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            dragDistance += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (dragDistance <= -48f) onNextEvent()
+                            else if (dragDistance >= 48f) onPreviousEvent()
+                        }
+                    )
+                }
             }
-            .pointerInput(mode) {
-                var dragDistance = 0f
-                detectVerticalDragGestures(
-                    onVerticalDrag = { change, dragAmount ->
-                        dragDistance += dragAmount
-                        change.consume()
-                    },
-                    onDragEnd = {
-                        if (dragDistance >= 48f && mode == IslandMode.EVENT_EXPANDED) onSwipeDown()
-                    }
-                )
+            .pointerInput(mode, swipeCollapseEnabled) {
+                if (swipeCollapseEnabled) {
+                    var dragDistance = 0f
+                    detectVerticalDragGestures(
+                        onVerticalDrag = { change, dragAmount ->
+                            dragDistance += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (dragDistance >= 48f && mode == IslandMode.EVENT_EXPANDED) onSwipeDown()
+                        }
+                    )
+                }
             }
-            .pointerInput(mode) {
+            .pointerInput(mode, longPressEnabled) {
                 detectTapGestures(
                     onTap = {
                         when (mode) {
@@ -699,12 +753,18 @@ fun NovaIslandContent(
                             IslandMode.EVENT_EXPANDED -> onOpenAppClick()
                         }
                     },
-                    onLongPress = { onLongPress() }
+                    onLongPress = { if (longPressEnabled) onLongPress() }
                 )
             }
-            .shadow(16.dp, islandShape, clip = false)
-            .background(glassGradient, islandShape)
-            .border(1.dp, accentBorder, islandShape)
+            .then(
+                if (glassEffect) {
+                    Modifier.shadow(16.dp, islandShape, clip = false)
+                        .background(glassGradient, islandShape)
+                        .border(1.dp, accentBorder, islandShape)
+                } else {
+                    Modifier.background(backgroundColor.copy(alpha = backgroundOpacity), islandShape)
+                }
+            )
     ) {
         // COMPACT MODE
         androidx.compose.animation.AnimatedVisibility(
@@ -742,7 +802,7 @@ fun NovaIslandContent(
             Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.Top, modifier = Modifier.weight(1f)) {
-                        if (event.type == "MUSIC" && event.artwork != null) {
+                        if (showMediaArtwork && event.type == "MUSIC" && event.artwork != null) {
                             Image(
                                 bitmap = event.artwork.asImageBitmap(),
                                 contentDescription = "Album artwork",
@@ -777,7 +837,7 @@ fun NovaIslandContent(
 
                 if(event.type == "MUSIC") {
                     val hasMediaSession = event.mediaToken != null
-                    if (event.durationMs > 0L) {
+                    if (showMediaTimeline && event.durationMs > 0L) {
                         var seekValue by remember(event.id, event.positionMs) {
                             mutableStateOf((event.positionMs.toFloat() / event.durationMs.toFloat()).coerceIn(0f, 1f))
                         }
@@ -811,7 +871,7 @@ fun NovaIslandContent(
                             Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = if (hasMediaSession) Color.White else Color.Gray, modifier = Modifier.size(32.dp))
                         }
                     }
-                } else if (event.type == "CALL" &&
+                } else if (showCallActions && event.type == "CALL" &&
                     (event.primaryActionIntent != null || event.secondaryActionIntent != null)
                 ) {
                     Row(
@@ -838,7 +898,7 @@ fun NovaIslandContent(
                             }
                         }
                     }
-                } else if (event.type == "NAVIGATION" && event.primaryActionIntent != null) {
+                } else if (showCallActions && event.type == "NAVIGATION" && event.primaryActionIntent != null) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Button(
                             onClick = { onNotificationAction(event.primaryActionIntent) },
