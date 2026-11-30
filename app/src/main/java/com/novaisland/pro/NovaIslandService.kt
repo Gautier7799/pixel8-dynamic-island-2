@@ -545,6 +545,13 @@ class NovaIslandService : AccessibilityService() {
 
         composeView.setContent {
             val context = LocalContext.current
+            val handleIdleClick = {
+                if (currentEventState.value.title.isEmpty() || currentEventState.value.text.isEmpty()) {
+                    currentEventState.value = IslandEvent("MSG", "NOVA System", "Aucune nouvelle notification", "📫", "#FFFFFF", null)
+                }
+                islandModeState.value = IslandMode.EVENT_EXPANDED
+                scheduleExpandedCollapse(7000L)
+            }
             NovaIslandContent(
                 mode = islandModeState.value, 
                 event = currentEventState.value,
@@ -564,18 +571,12 @@ class NovaIslandService : AccessibilityService() {
                 showCallActions = showCallActionsState.value,
                 glassEffect = glassEffectState.value,
                 adaptiveColors = adaptiveColorsState.value,
-                onIdleClick = {
-                    if (currentEventState.value.title.isEmpty() || currentEventState.value.text.isEmpty()) {
-                        currentEventState.value = IslandEvent("MSG", "NOVA System", "Aucune nouvelle notification", "📫", "#FFFFFF", null)
-                    }
-                    islandModeState.value = IslandMode.EVENT_EXPANDED
-                    scheduleExpandedCollapse(7000L)
-                },
+                onIdleClick = handleIdleClick,
                 onExpandClick = { expandCurrentEvent() },
                 onLongPress = {
                     if (islandModeState.value == IslandMode.EVENT_EXPANDED) collapseToCompact()
                     else if (islandModeState.value == IslandMode.EVENT_COMPACT) expandCurrentEvent()
-                    else onIdleClick()
+                    else handleIdleClick()
                 },
                 onSwipeDown = { collapseToCompact() },
                 onOpenAppClick = {
