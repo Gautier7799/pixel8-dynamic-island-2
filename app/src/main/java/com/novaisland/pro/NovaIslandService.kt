@@ -108,6 +108,8 @@ class NovaIslandService : AccessibilityService() {
     private val currentEventState = mutableStateOf(IslandEvent())
     private val islandWidthState = mutableStateOf(77.dp)
     private val islandHeightState = mutableStateOf(28.dp)
+    private val islandBackgroundColorState = mutableStateOf(Color.Black)
+    private val islandBackgroundOpacityState = mutableStateOf(1f)
 
     private val handler = Handler(Looper.getMainLooper())
     private val collapseRunnable = Runnable { 
@@ -167,6 +169,8 @@ class NovaIslandService : AccessibilityService() {
         when (key) {
             "width" -> islandWidthState.value = sharedPreferences.getInt("width", 77).dp
             "height" -> islandHeightState.value = sharedPreferences.getInt("height", 28).dp
+            "island_color" -> islandBackgroundColorState.value = runCatching { Color(android.graphics.Color.parseColor(sharedPreferences.getString("island_color", "#000000") ?: "#000000")) }.getOrDefault(Color.Black)
+            "island_opacity" -> islandBackgroundOpacityState.value = (sharedPreferences.getInt("island_opacity", 100).coerceIn(20, 100) / 100f)
             "pos_x" -> {
                 if (::params.isInitialized && ::composeView.isInitialized && overlayAdded) {
                     params.x = sharedPreferences.getInt("pos_x", 0)
@@ -194,6 +198,8 @@ class NovaIslandService : AccessibilityService() {
 
         islandWidthState.value = prefs.getInt("width", 77).dp
         islandHeightState.value = prefs.getInt("height", 28).dp
+        islandBackgroundColorState.value = runCatching { Color(android.graphics.Color.parseColor(prefs.getString("island_color", "#000000") ?: "#000000")) }.getOrDefault(Color.Black)
+        islandBackgroundOpacityState.value = prefs.getInt("island_opacity", 100).coerceIn(20, 100) / 100f
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         composeView = ComposeView(this).apply {
@@ -246,6 +252,8 @@ class NovaIslandService : AccessibilityService() {
                 event = currentEventState.value, 
                 baseWidth = islandWidthState.value, 
                 baseHeight = islandHeightState.value,
+                backgroundColor = islandBackgroundColorState.value,
+                backgroundOpacity = islandBackgroundOpacityState.value,
                 onIdleClick = {
                     if (currentEventState.value.title.isEmpty() || currentEventState.value.text.isEmpty()) {
                         currentEventState.value = IslandEvent("MSG", "NOVA System", "Aucune nouvelle notification", "📫", "#FFFFFF", null)
@@ -310,7 +318,9 @@ fun NovaIslandContent(
     mode: IslandMode, 
     event: IslandEvent, 
     baseWidth: Dp, 
-    baseHeight: Dp, 
+    baseHeight: Dp,
+    backgroundColor: Color,
+    backgroundOpacity: Float,
     onIdleClick: () -> Unit,
     onExpandClick: () -> Unit, 
     onOpenAppClick: () -> Unit,
@@ -342,7 +352,7 @@ fun NovaIslandContent(
         modifier = Modifier
             .size(animatedWidth, animatedHeight) 
             .alpha(alpha)
-            .background(Color.Black, RoundedCornerShape(cornerRadius))
+            .background(backgroundColor.copy(alpha = backgroundOpacity), RoundedCornerShape(cornerRadius))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null, 
