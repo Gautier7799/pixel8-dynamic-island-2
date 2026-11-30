@@ -145,6 +145,12 @@ class NovaIslandService : AccessibilityService() {
         val maxActivities = if (::prefs.isInitialized) prefs.getInt("max_live_activities", 3).coerceIn(1, 3) else 3
         val updated = (listOf(event) + activeEventsState.value.filterNot { it.id == event.id }).take(maxActivities)
         activeEventsState.value = updated
+        val boundToken = activeMediaController?.sessionToken
+        if (boundToken != null && updated.none { it.mediaToken == boundToken }) {
+            val fallbackMedia = updated.firstOrNull { it.type == "MUSIC" && it.mediaToken != null }
+            if (fallbackMedia?.mediaToken != null) bindMediaController(fallbackMedia.mediaToken)
+            else clearMediaController()
+        }
         selectedEventIndexState.value = 0
         currentEventState.value = event
     }
@@ -414,6 +420,7 @@ class NovaIslandService : AccessibilityService() {
             }
             else if (intent?.action == "com.novaisland.pro.CLEAR") {
                 activeEventsState.value = emptyList()
+                clearMediaController()
                 selectedEventIndexState.value = 0
                 currentEventState.value = IslandEvent()
                 islandModeState.value = IslandMode.IDLE
@@ -440,6 +447,12 @@ class NovaIslandService : AccessibilityService() {
             "max_live_activities" -> {
                 val updated = activeEventsState.value.take(sharedPreferences.getInt("max_live_activities", 3).coerceIn(1, 3))
                 activeEventsState.value = updated
+                val boundToken = activeMediaController?.sessionToken
+                if (boundToken != null && updated.none { it.mediaToken == boundToken }) {
+                    val fallbackMedia = updated.firstOrNull { it.type == "MUSIC" && it.mediaToken != null }
+                    if (fallbackMedia?.mediaToken != null) bindMediaController(fallbackMedia.mediaToken)
+                    else clearMediaController()
+                }
                 if (updated.none { it.id == currentEventState.value.id }) {
                     selectedEventIndexState.value = 0
                     currentEventState.value = updated.firstOrNull() ?: IslandEvent()
