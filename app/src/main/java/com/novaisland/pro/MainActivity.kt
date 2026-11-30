@@ -345,14 +345,38 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
     val context = LocalContext.current
     var islandOpacity by remember { mutableStateOf(prefs.getInt("island_opacity", 100).coerceIn(20, 100).toFloat()) }
     var islandColor by remember { mutableStateOf(prefs.getString("island_color", "#000000") ?: "#000000") }
+    var autoDismiss by remember { mutableStateOf(prefs.getBoolean("auto_dismiss", true)) }
+    var eventDuration by remember { mutableStateOf(prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15).toFloat()) }
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Settings & Preferences", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("Configure island behaviors, colors, gesture access", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 24.dp))
 
         Text("Island Behaviors & Launcher", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-        SettingCard(Icons.Rounded.Notifications, Color(0xFF64B5F6), "Notifications & Privacy Rules", "Lock screen visibility, auto-expansion, app filters", "Standard", null) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        SettingCard(Icons.Rounded.Notifications, Color(0xFF64B5F6), "Notification Access", "Choose which apps can send notifications to NOVA", if (isNotificationEnabled) "Enabled" else "Enable access", !isNotificationEnabled) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         SettingCard(Icons.Rounded.Apps, Color(0xFF4DD0E1), "App Shortcuts Launcher", "Quick-launch pinned apps from collapsed island", "Planned", null)
         SettingCard(Icons.Rounded.History, Color(0xFF4DB6AC), "Notification History & Logs", "Notification archive is not available in this build", "Planned", null)
+
+        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+        Text("Behavior & Timing", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Automatically dismiss events", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Hide the island after the selected duration", color = Color.Gray, fontSize = 12.sp)
+                    }
+                    Switch(checked = autoDismiss, onCheckedChange = { enabled -> autoDismiss = enabled; prefs.edit().putBoolean("auto_dismiss", enabled).apply() })
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Compact event duration", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("${eventDuration.toInt()} sec", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Slider(value = eventDuration, onValueChange = { seconds -> eventDuration = seconds; prefs.edit().putInt("event_duration_seconds", seconds.toInt()).apply() }, valueRange = 3f..15f, steps = 11, enabled = autoDismiss)
+                Text("Expanded cards keep their longer viewing time. Turn off auto-dismiss to keep events visible until replaced or cleared.", color = Color.Gray, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
         Text("Appearance & Controls", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
@@ -392,11 +416,11 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
         
         val diagBadge = if(isEnabled && isNotificationEnabled) "Healthy" else "Action Required"
         val diagColor = if(isEnabled && isNotificationEnabled) Color(0xFF4CAF50) else Color(0xFFEF6C00)
-        SettingCard(Icons.Rounded.Security, Color(0xFF81C784), "Permissions & System Setup", "Accessibility, notification access, and OEM killers", diagBadge, !isEnabled || !isNotificationEnabled) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        SettingCard(Icons.Rounded.Security, Color(0xFF81C784), "Accessibility Service", "Required to display the floating island", if (isEnabled) "Enabled" else "Enable access", !isEnabled) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         
         Spacer(modifier = Modifier.height(24.dp))
         Text("About & Community", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-        SettingCard(Icons.Rounded.Info, Color(0xFFF06292), "About NOVA ISLAND Pro", "Version 3.1.0 • Development build", "Development", null)
+        SettingCard(Icons.Rounded.Info, Color(0xFFF06292), "About NOVA ISLAND Pro", "Version 3.1.0 • Development build", "Development", null) { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))) }
         SettingCard(Icons.Rounded.People, Color(0xFFFFB74D), "Support & Feature Requests", "Open the project on GitHub", null, null) { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Gautier7799/pixel8-dynamic-island-2"))) }
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -411,7 +435,7 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
 
 @Composable
 fun SettingCard(icon: ImageVector, color: Color, title: String, subtitle: String, badgeText: String?, showRedDot: Boolean?, onClick: () -> Unit = {}) {
-    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).clickable { onClick() }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).clickable(enabled = badgeText != "Planned") { onClick() }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(48.dp).background(color.copy(alpha = 0.15f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = color) }
             Spacer(modifier = Modifier.width(16.dp))
@@ -426,7 +450,7 @@ fun SettingCard(icon: ImageVector, color: Color, title: String, subtitle: String
             }
             Spacer(modifier = Modifier.width(8.dp))
             if(showRedDot == true) Box(modifier = Modifier.size(8.dp).background(Color(0xFFE53935), CircleShape))
-            else Icon(Icons.Rounded.ChevronRight, null, tint = Color.LightGray)
+            else if (badgeText != "Planned") Icon(Icons.Rounded.ChevronRight, null, tint = Color.LightGray)
         }
     }
 }
