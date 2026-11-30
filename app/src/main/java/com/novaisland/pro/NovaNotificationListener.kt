@@ -80,6 +80,22 @@ class NovaNotificationListener : NotificationListenerService() {
 
         val persistent = isOngoing || isMedia ||
             type == "CALL" || type == "NAVIGATION" || type == "LIVE"
+
+        // Forward only actions explicitly supplied by the source notification.
+        // Their labels are inspected so the island never guesses answer/decline order.
+        val notificationActions = notification.actions.orEmpty()
+        fun actionLabel(action: Notification.Action?): String =
+            action?.title?.toString()?.takeIf { it.isNotBlank() }.orEmpty()
+        val answerAction = if (type == "CALL") notificationActions.firstOrNull { action ->
+            val label = actionLabel(action).lowercase()
+            action.actionIntent != null && listOf("answer", "accept", "pick up", "répond", "قبول", "رد").any(label::contains)
+        } else null
+        val declineAction = if (type == "CALL") notificationActions.firstOrNull { action ->
+            val label = actionLabel(action).lowercase()
+            action.actionIntent != null && listOf("decline", "reject", "hang up", "end call", "refus", "رفض", "إنهاء").any(label::contains)
+        } else null
+        val navigationAction = if (type == "NAVIGATION") notificationActions.firstOrNull { it.actionIntent != null } else null
+
         val eventIntent = Intent(ACTION_EVENT)
             .setPackage(packageName)
             .putExtra("eventKey", sbn.key)
@@ -92,6 +108,19 @@ class NovaNotificationListener : NotificationListenerService() {
             .putExtra("text", text)
             .putExtra("icon", icon)
             .putExtra("color", if (isMedia) "#00E676" else colorHex)
+
+        answerAction?.let {
+            eventIntent.putExtra("primaryActionIntent", it.actionIntent)
+            eventIntent.putExtra("primaryActionLabel", actionLabel(it))
+        }
+        declineAction?.let {
+            eventIntent.putExtra("secondaryActionIntent", it.actionIntent)
+            eventIntent.putExtra("secondaryActionLabel", actionLabel(it))
+        }
+        navigationAction?.let {
+            eventIntent.putExtra("primaryActionIntent", it.actionIntent)
+            eventIntent.putExtra("primaryActionLabel", actionLabel(it))
+        }
 
         // For incoming calls prefer the full-screen call UI when provided.
         val openIntent = notification.fullScreenIntent ?: notification.contentIntent
