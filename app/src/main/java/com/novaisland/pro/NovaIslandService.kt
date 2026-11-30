@@ -848,8 +848,11 @@ fun NovaIslandContent(
                             mutableStateOf((event.positionMs.toFloat() / event.durationMs.toFloat()).coerceIn(0f, 1f))
                         }
                         var isSeeking by remember(event.id) { mutableStateOf(false) }
+                        var pendingSeekPosition by remember(event.id) { mutableStateOf<Long?>(null) }
                         LaunchedEffect(event.positionMs, event.durationMs, isSeeking) {
-                            if (!isSeeking) {
+                            val pending = pendingSeekPosition
+                            if (!isSeeking && (pending == null || kotlin.math.abs(event.positionMs - pending) < 2500L)) {
+                                pendingSeekPosition = null
                                 seekValue = (event.positionMs.toFloat() / event.durationMs.toFloat()).coerceIn(0f, 1f)
                             }
                         }
@@ -858,7 +861,9 @@ fun NovaIslandContent(
                                 value = seekValue,
                                 onValueChange = { seekValue = it; isSeeking = true },
                                 onValueChangeFinished = {
-                                    onMediaSeek((seekValue * event.durationMs).toLong())
+                                    val targetPosition = (seekValue * event.durationMs).toLong()
+                                    pendingSeekPosition = targetPosition
+                                    onMediaSeek(targetPosition)
                                     isSeeking = false
                                 },
                                 enabled = hasMediaSession,
