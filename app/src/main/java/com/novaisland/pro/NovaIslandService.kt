@@ -113,13 +113,18 @@ class NovaIslandService : AccessibilityService() {
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_POWER_CONNECTED) {
+            if (intent?.action == Intent.ACTION_POWER_CONNECTED ||
+                intent?.action == Intent.ACTION_POWER_DISCONNECTED) {
                 val batteryStatus = context?.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                 val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
                 val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-                val batteryPct = if (level != -1 && scale != -1) (level * 100 / scale.toFloat()).toInt() else 100
+                val batteryPct = if (level >= 0 && scale > 0) (level * 100 / scale.toFloat()).toInt() else -1
+                val isCharging = intent?.action == Intent.ACTION_POWER_CONNECTED
+                val title = if (isCharging) "Charging" else "On battery"
+                val detail = if (batteryPct >= 0) "$batteryPct%" else ""
+                val color = if (isCharging) "#00E676" else "#FFFFFF"
 
-                currentEventState.value = IslandEvent("BATTERY", "En charge", "$batteryPct%", "⚡", "#00E676", null)
+                currentEventState.value = IslandEvent("BATTERY", title, detail, "⚡", color, null)
                 islandModeState.value = IslandMode.EVENT_COMPACT
                 handler.removeCallbacks(collapseRunnable)
                 handler.postDelayed(collapseRunnable, 4000L)
@@ -195,7 +200,10 @@ class NovaIslandService : AccessibilityService() {
             filter,
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED))
+        registerReceiver(batteryReceiver, IntentFilter().apply {
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+        })
 
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
