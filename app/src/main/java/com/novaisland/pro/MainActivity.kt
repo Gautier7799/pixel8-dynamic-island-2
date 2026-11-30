@@ -363,7 +363,7 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
         Text("Settings & Preferences", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("Configure island behaviors, colors, gesture access", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 24.dp))
 
-        Text("Island Behaviors & Launcher", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+        Text("Permissions & Access", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
         SettingCard(Icons.Rounded.Notifications, Color(0xFF64B5F6), "Notification Access", "Choose which apps can send notifications to NOVA", if (isNotificationEnabled) "Enabled" else "Enable access", !isNotificationEnabled) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         Spacer(modifier = Modifier.height(24.dp))
         Text("Behavior & Timing", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
