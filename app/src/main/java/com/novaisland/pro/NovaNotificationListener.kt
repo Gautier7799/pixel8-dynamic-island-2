@@ -8,9 +8,6 @@ import android.service.notification.StatusBarNotification
 
 class NovaNotificationListener : NotificationListenerService() {
 
-    @Volatile
-    private var activeNotificationKey: String? = null
-
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         // Never mirror this app's own foreground/service notifications.
         if (sbn.packageName == packageName) return
@@ -70,8 +67,15 @@ class NovaNotificationListener : NotificationListenerService() {
             else -> "💬"
         }
 
+        val persistent = isOngoing || isMedia ||
+            type == "CALL" || type == "NAVIGATION" || type == "LIVE"
         val eventIntent = Intent(ACTION_EVENT)
             .setPackage(packageName)
+            .putExtra("eventKey", sbn.key)
+            .putExtra("sourcePackage", sbn.packageName)
+            .putExtra("persistent", persistent)
+            .putExtra("progress", notification.progress)
+            .putExtra("progressMax", notification.progressMax)
             .putExtra("type", type)
             .putExtra("title", title)
             .putExtra("text", text)
@@ -88,26 +92,25 @@ class NovaNotificationListener : NotificationListenerService() {
         val mediaToken = extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
         if (mediaToken != null) eventIntent.putExtra("mediaSessionToken", mediaToken)
 
-        activeNotificationKey = sbn.key
         sendBroadcast(eventIntent)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        // Clear only when the notification currently represented by the island
-        // is removed; removing an older notification must not hide a newer one.
-        if (activeNotificationKey == sbn.key) {
-            activeNotificationKey = null
-            sendBroadcast(Intent(ACTION_CLEAR).setPackage(packageName))
-        }
+        // Remove the exact notification; other active activities must remain visible.
+        sendBroadcast(
+            Intent(ACTION_REMOVE)
+                .setPackage(packageName)
+                .putExtra("eventKey", sbn.key)
+        )
     }
 
     override fun onListenerDisconnected() {
-        activeNotificationKey = null
         super.onListenerDisconnected()
     }
 
     private companion object {
         const val ACTION_EVENT = "com.novaisland.pro.EVENT"
+        const val ACTION_REMOVE = "com.novaisland.pro.REMOVE"
         const val ACTION_CLEAR = "com.novaisland.pro.CLEAR"
     }
 }
