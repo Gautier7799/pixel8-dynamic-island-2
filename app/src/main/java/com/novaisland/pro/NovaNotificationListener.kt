@@ -40,7 +40,10 @@ class NovaNotificationListener : NotificationListenerService() {
             extras.getString(Notification.EXTRA_TEMPLATE) ==
             "android.app.Notification\$MediaStyle"
         val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
-        val hasProgress = notification.progressMax > 0
+        // Progress values are stored in Notification.extras, not public Notification fields.
+        val progress = extras.getInt(Notification.EXTRA_PROGRESS, 0)
+        val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0)
+        val hasProgress = progressMax > 0
         val isLiveActivity = category == "progress" ||
             category == "service" ||
             (isOngoing && hasProgress)
@@ -82,8 +85,8 @@ class NovaNotificationListener : NotificationListenerService() {
             .putExtra("eventKey", sbn.key)
             .putExtra("sourcePackage", sbn.packageName)
             .putExtra("persistent", persistent)
-            .putExtra("progress", notification.progress)
-            .putExtra("progressMax", notification.progressMax)
+            .putExtra("progress", progress)
+            .putExtra("progressMax", progressMax)
             .putExtra("type", type)
             .putExtra("title", title)
             .putExtra("text", text)
