@@ -359,6 +359,7 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
     var showCallActions by remember { mutableStateOf(prefs.getBoolean("show_call_actions", true)) }
     var glassEffect by remember { mutableStateOf(prefs.getBoolean("glass_effect", true)) }
     var adaptiveColors by remember { mutableStateOf(prefs.getBoolean("adaptive_colors", true)) }
+    var notificationEdgeGlow by remember { mutableStateOf(prefs.getBoolean("notification_edge_glow", true)) }
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Settings & Preferences", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("Configure island behaviors, colors, gesture access", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 24.dp))
@@ -464,6 +465,11 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
                 SettingToggle("Adaptive app colors", "Adapt accent contrast to the selected island background", adaptiveColors) {
                     adaptiveColors = it
                     prefs.edit().putBoolean("adaptive_colors", it).apply()
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFECEFF1))
+                SettingToggle("Notification edge glow", "Show a short app-colored light bar below the Dynamic Island", notificationEdgeGlow) {
+                    notificationEdgeGlow = it
+                    prefs.edit().putBoolean("notification_edge_glow", it).apply()
                 }
             }
         }
