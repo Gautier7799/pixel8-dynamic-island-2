@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">NOVA ISLAND Pro</string>
+    <string name="accessibility_desc">NOVA ISLAND Pro nécessite le service d\'accessibilité pour fonctionner de manière fluide, afficher l\'île dynamique par-dessus l\'écran, et offrir la meilleure expérience sans être arrêté par le système.</string>
+</resources>
