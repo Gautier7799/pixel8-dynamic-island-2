@@ -139,7 +139,7 @@ fun MainScreen(prefs: SharedPreferences) {
                 when (selectedTab) {
                     0 -> StudioScreen(isEnabled.value, isNotificationEnabled.value, isBatterySaverOn)
                     1 -> LayoutScreen(prefs)
-                    2 -> SettingsScreen(isEnabled.value, isNotificationEnabled.value)
+                    2 -> SettingsScreen(prefs, isEnabled.value, isNotificationEnabled.value)
                 }
             }
         }
@@ -341,21 +341,51 @@ fun SliderControl(label: String, value: Float, min: Float, max: Float, onValueCh
 }
 
 @Composable
-fun SettingsScreen(isEnabled: Boolean, isNotificationEnabled: Boolean) {
+fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationEnabled: Boolean) {
     val context = LocalContext.current
+    var islandOpacity by remember { mutableStateOf(prefs.getInt("island_opacity", 100).coerceIn(20, 100).toFloat()) }
+    var islandColor by remember { mutableStateOf(prefs.getString("island_color", "#000000") ?: "#000000") }
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Settings & Preferences", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("Configure island behaviors, colors, gesture access", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 24.dp))
 
         Text("Island Behaviors & Launcher", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
         SettingCard(Icons.Rounded.Notifications, Color(0xFF64B5F6), "Notifications & Privacy Rules", "Lock screen visibility, auto-expansion, app filters", "Standard", null) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        SettingCard(Icons.Rounded.Apps, Color(0xFF4DD0E1), "App Shortcuts Launcher", "Quick-launch pinned apps from collapsed island", "8/8 Pinned", null)
-        SettingCard(Icons.Rounded.History, Color(0xFF4DB6AC), "Notification History & Logs", "View and search saved notifications with day/time grouping", "Logging Active", true)
+        SettingCard(Icons.Rounded.Apps, Color(0xFF4DD0E1), "App Shortcuts Launcher", "Quick-launch pinned apps from collapsed island", "Planned", null)
+        SettingCard(Icons.Rounded.History, Color(0xFF4DB6AC), "Notification History & Logs", "Notification archive is not available in this build", "Planned", null)
 
         Spacer(modifier = Modifier.height(24.dp))
         Text("Appearance & Controls", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-        SettingCard(Icons.Rounded.Palette, Color(0xFFBA68C8), "Appearance, Opacity & Colors", "Adjust background transparency, album backdrop, and vibrant themes", "100% Opacity", true)
-        SettingCard(Icons.Rounded.Swipe, Color(0xFF7986CB), "Gesture Controls & Playground", "Swipe Up to dismiss, Swipe Down for multi-window", null, null)
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(42.dp).background(Color(0xFFF3E5F5), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Palette, null, tint = Color(0xFFBA68C8)) }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("Island Appearance", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Customize the island background", fontSize = 12.sp, color = Color.Gray)
+                    }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Background opacity", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("${islandOpacity.toInt()}%", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+                Slider(value = islandOpacity, onValueChange = { value -> islandOpacity = value; prefs.edit().putInt("island_opacity", value.toInt()).apply() }, valueRange = 20f..100f)
+                Text("Background color", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp))
+                val islandColors = listOf("#000000", "#171923", "#102A43", "#263238", "#3A1C40")
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    islandColors.forEach { hex ->
+                        val swatch = Color(android.graphics.Color.parseColor(hex))
+                        Box(modifier = Modifier.size(36.dp).clip(CircleShape).background(swatch).clickable { islandColor = hex; prefs.edit().putString("island_color", hex).apply() }, contentAlignment = Alignment.Center) {
+                            if (islandColor.equals(hex, ignoreCase = true)) Icon(Icons.Rounded.Check, contentDescription = "Selected color", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                Text("Changes apply immediately to the floating island.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
+            }
+        }
+        SettingCard(Icons.Rounded.Swipe, Color(0xFF7986CB), "Gesture Controls & Playground", "Gesture actions are not available in this build", "Planned", null)
 
         Spacer(modifier = Modifier.height(24.dp))
         Text("System & Core Services", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
@@ -366,8 +396,8 @@ fun SettingsScreen(isEnabled: Boolean, isNotificationEnabled: Boolean) {
         
         Spacer(modifier = Modifier.height(24.dp))
         Text("About & Community", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-        SettingCard(Icons.Rounded.Info, Color(0xFFF06292), "About NOVA ISLAND Pro", "Version 3.1.0 • Development build", "Open Source", true)
-        SettingCard(Icons.Rounded.People, Color(0xFFFFB74D), "Support & Feature Requests", "Star on GitHub, report issues, and join community", null, null)
+        SettingCard(Icons.Rounded.Info, Color(0xFFF06292), "About NOVA ISLAND Pro", "Version 3.1.0 • Development build", "Development", null)
+        SettingCard(Icons.Rounded.People, Color(0xFFFFB74D), "Support & Feature Requests", "Open the project on GitHub", null, null) { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Gautier7799/pixel8-dynamic-island-2"))) }
 
         Spacer(modifier = Modifier.height(32.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
