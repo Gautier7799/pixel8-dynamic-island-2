@@ -24,6 +24,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -43,7 +44,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
@@ -638,6 +642,24 @@ fun NovaIslandContent(
     val animatedHeight by animateDpAsState(targetValue = targetHeight, animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f), label = "island-height")
     val cornerRadius by animateDpAsState(targetValue = if (mode == IslandMode.EVENT_EXPANDED) 28.dp else (baseHeight / 2f), animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f), label = "island-corners")
     val alpha by animateFloatAsState(targetValue = 1f, animationSpec = tween(220), label = "island-alpha")
+    val islandShape = RoundedCornerShape(cornerRadius)
+    val secondaryTextColor = if (backgroundColor.luminance() > 0.52f) Color.DarkGray else Color.LightGray
+    val adaptiveEventColor = if (backgroundColor.luminance() > 0.52f && event.color.luminance() > 0.62f) {
+        Color(0xFF1565C0)
+    } else event.color
+    val glassGradient = Brush.verticalGradient(
+        listOf(
+            backgroundColor.copy(alpha = backgroundOpacity),
+            backgroundColor.copy(alpha = (backgroundOpacity * 0.86f).coerceIn(0.2f, 1f))
+        )
+    )
+    val accentBorder = Brush.linearGradient(
+        listOf(
+            adaptiveEventColor.copy(alpha = 0.62f),
+            Color.White.copy(alpha = 0.12f),
+            adaptiveEventColor.copy(alpha = 0.24f)
+        )
+    )
 
     Box(
         modifier = Modifier
@@ -680,7 +702,9 @@ fun NovaIslandContent(
                     onLongPress = { onLongPress() }
                 )
             }
-            .background(backgroundColor.copy(alpha = backgroundOpacity), RoundedCornerShape(cornerRadius))
+            .shadow(16.dp, islandShape, clip = false)
+            .background(glassGradient, islandShape)
+            .border(1.dp, accentBorder, islandShape)
     ) {
         // COMPACT MODE
         androidx.compose.animation.AnimatedVisibility(
@@ -692,11 +716,11 @@ fun NovaIslandContent(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Text(event.icon, fontSize = 14.sp)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = event.title, color = event.color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(text = event.title, color = adaptiveEventColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 if(event.type == "MUSIC") AudioVisualizer(color = event.color)
                 else if (event.type == "BATTERY") Text(text = event.text, color = event.color, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
-                else Text(text = event.text, color = Color.LightGray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                else Text(text = event.text, color = secondaryTextColor, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
                 if (eventCount > 1) {
                     Text(
                         text = "${selectedEventIndex + 1}/$eventCount",
@@ -730,12 +754,12 @@ fun NovaIslandContent(
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text(text = event.title, color = event.color, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(text = event.title, color = adaptiveEventColor, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Spacer(modifier = Modifier.height(4.dp))
                             val detailText = if (event.type == "MUSIC") {
                                 listOf(event.artist, event.album).filter { it.isNotBlank() }.joinToString(" • ").ifBlank { event.text }
                             } else event.text
-                            Text(text = detailText, color = Color.LightGray, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
+                            Text(text = detailText, color = secondaryTextColor, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
                         }
                     }
                     IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp).background(Color.DarkGray.copy(alpha = 0.4f), CircleShape)) {
@@ -747,7 +771,7 @@ fun NovaIslandContent(
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = (event.progress.toFloat() / event.progressMax.toFloat()).coerceIn(0f, 1f),
                         modifier = Modifier.fillMaxWidth(),
-                        color = event.color
+                        color = adaptiveEventColor
                     )
                 }
 
@@ -779,7 +803,7 @@ fun NovaIslandContent(
                             Icon(
                                 if (event.isPlaying) Icons.Rounded.PauseCircleFilled else Icons.Rounded.PlayCircleFilled,
                                 contentDescription = if (event.isPlaying) "Pause playback" else "Resume playback",
-                                tint = if (hasMediaSession) event.color else Color.Gray,
+                                tint = if (hasMediaSession) adaptiveEventColor else Color.Gray,
                                 modifier = Modifier.size(48.dp)
                             )
                         }
