@@ -21,6 +21,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -72,13 +74,17 @@ class MyLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistry
 enum class IslandMode { IDLE, EVENT_COMPACT, EVENT_EXPANDED }
 
 data class IslandEvent(
-    val type: String = "MSG", 
-    val title: String = "", 
-    val text: String = "", 
-    val icon: String = "💬", 
+    val type: String = "MSG",
+    val title: String = "",
+    val text: String = "",
+    val icon: String = "💬",
     val colorStr: String = "#FFFFFF",
     val pendingIntent: PendingIntent? = null,
-    val mediaToken: MediaSession.Token? = null
+    val mediaToken: MediaSession.Token? = null,
+    val id: String = "",
+    val persistent: Boolean = false,
+    val progress: Int = 0,
+    val progressMax: Int = 0
 ) {
     val color: Color get() = try { Color(android.graphics.Color.parseColor(colorStr)) } catch(e:Exception){ Color.White }
 }
@@ -109,6 +115,42 @@ class NovaIslandService : AccessibilityService() {
 
     private val islandModeState = mutableStateOf(IslandMode.IDLE)
     private val currentEventState = mutableStateOf(IslandEvent())
+    // Keep up to three current activities and let the user move between them.
+    private val activeEventsState = mutableStateOf<List<IslandEvent>>(emptyList())
+    private val selectedEventIndexState = mutableStateOf(0)
+
+    private fun upsertEvent(event: IslandEvent) {
+        val updated = (listOf(event) + activeEventsState.value.filterNot { it.id == event.id }).take(3)
+        activeEventsState.value = updated
+        selectedEventIndexState.value = 0
+        currentEventState.value = event
+    }
+
+    private fun removeEvent(eventId: String) {
+        if (eventId.isBlank()) return
+        val wasSelected = currentEventState.value.id == eventId
+        val updated = activeEventsState.value.filterNot { it.id == eventId }
+        activeEventsState.value = updated
+        if (updated.isEmpty()) {
+            selectedEventIndexState.value = 0
+            currentEventState.value = IslandEvent()
+            islandModeState.value = IslandMode.IDLE
+            handler.removeCallbacks(collapseRunnable)
+        } else {
+            val nextIndex = if (wasSelected) 0 else selectedEventIndexState.value.coerceIn(0, updated.lastIndex)
+            selectedEventIndexState.value = nextIndex
+            currentEventState.value = updated[nextIndex]
+            if (wasSelected) islandModeState.value = IslandMode.EVENT_COMPACT
+        }
+    }
+
+    private fun selectEvent(direction: Int) {
+        val events = activeEventsState.value
+        if (events.size < 2) return
+        val next = (selectedEventIndexState.value + direction + events.size) % events.size
+        selectedEventIndexState.value = next
+        currentEventState.value = events[next]
+    }
     private val islandWidthState = mutableStateOf(77.dp)
     private val islandHeightState = mutableStateOf(28.dp)
     private val islandBackgroundColorState = mutableStateOf(Color.Black)
@@ -121,6 +163,7 @@ class NovaIslandService : AccessibilityService() {
 
     private fun scheduleCollapse(delayMs: Long) {
         handler.removeCallbacks(collapseRunnable)
+        if (currentEventState.value.persistent) return
         if (!::prefs.isInitialized || prefs.getBoolean("auto_dismiss", true)) {
             handler.postDelayed(collapseRunnable, delayMs)
         }
@@ -139,7 +182,10 @@ class NovaIslandService : AccessibilityService() {
                 val detail = if (batteryPct >= 0) "$batteryPct%" else ""
                 val color = if (isCharging) "#00E676" else "#FFFFFF"
 
-                currentEventState.value = IslandEvent("BATTERY", title, detail, "⚡", color, null)
+                upsertEvent(IslandEvent(
+                    type = "BATTERY", title = title, text = detail, icon = "⚡",
+                    colorStr = color, id = "system:battery", persistent = false
+                ))
                 islandModeState.value = IslandMode.EVENT_COMPACT
                 val durationMs = prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L
                 scheduleCollapse(durationMs)
@@ -169,12 +215,29 @@ class NovaIslandService : AccessibilityService() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra<MediaSession.Token>("mediaSessionToken")
                 }
-                currentEventState.value = IslandEvent(type, title, text, icon, color, pendingIntent, mediaToken)
-                islandModeState.value = IslandMode.EVENT_COMPACT 
-                val durationMs = prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L
-                scheduleCollapse(durationMs)
+                val eventKey = intent.getStringExtra("eventKey") ?: "adhoc:$type:$title"
+                val event = IslandEvent(
+                    type = type, title = title, text = text, icon = icon, colorStr = color,
+                    pendingIntent = pendingIntent, mediaToken = mediaToken, id = eventKey,
+                    persistent = intent.getBooleanExtra("persistent", false),
+                    progress = intent.getIntExtra("progress", 0),
+                    progressMax = intent.getIntExtra("progressMax", 0)
+                )
+                upsertEvent(event)
+                islandModeState.value = IslandMode.EVENT_COMPACT
+                if (event.persistent) handler.removeCallbacks(collapseRunnable)
+                else {
+                    val durationMs = prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L
+                    scheduleCollapse(durationMs)
+                }
+            }
+            else if (intent?.action == "com.novaisland.pro.REMOVE") {
+                removeEvent(intent.getStringExtra("eventKey").orEmpty())
             }
             else if (intent?.action == "com.novaisland.pro.CLEAR") {
+                activeEventsState.value = emptyList()
+                selectedEventIndexState.value = 0
+                currentEventState.value = IslandEvent()
                 islandModeState.value = IslandMode.IDLE
                 handler.removeCallbacks(collapseRunnable)
             }
@@ -227,6 +290,7 @@ class NovaIslandService : AccessibilityService() {
 
         val filter = IntentFilter().apply { 
             addAction("com.novaisland.pro.EVENT")
+            addAction("com.novaisland.pro.REMOVE")
             addAction("com.novaisland.pro.CLEAR")
         }
         // These events are sent only by this app's notification listener and UI.
@@ -266,7 +330,11 @@ class NovaIslandService : AccessibilityService() {
             val context = LocalContext.current
             NovaIslandContent(
                 mode = islandModeState.value, 
-                event = currentEventState.value, 
+                event = currentEventState.value,
+                eventCount = activeEventsState.value.size,
+                selectedEventIndex = selectedEventIndexState.value,
+                onNextEvent = { selectEvent(1) },
+                onPreviousEvent = { selectEvent(-1) },
                 baseWidth = islandWidthState.value, 
                 baseHeight = islandHeightState.value,
                 backgroundColor = islandBackgroundColorState.value,
@@ -348,7 +416,11 @@ class NovaIslandService : AccessibilityService() {
 @Composable
 fun NovaIslandContent(
     mode: IslandMode, 
-    event: IslandEvent, 
+    event: IslandEvent,
+    eventCount: Int,
+    selectedEventIndex: Int,
+    onNextEvent: () -> Unit,
+    onPreviousEvent: () -> Unit,
     baseWidth: Dp, 
     baseHeight: Dp,
     backgroundColor: Color,
@@ -385,6 +457,19 @@ fun NovaIslandContent(
         modifier = Modifier
             .size(animatedWidth, animatedHeight) 
             .alpha(alpha)
+            .pointerInput(eventCount, selectedEventIndex) {
+                var dragDistance = 0f
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, dragAmount ->
+                        dragDistance += dragAmount
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        if (dragDistance <= -48f) onNextEvent()
+                        else if (dragDistance >= 48f) onPreviousEvent()
+                    }
+                )
+            }
             .background(backgroundColor.copy(alpha = backgroundOpacity), RoundedCornerShape(cornerRadius))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -412,6 +497,15 @@ fun NovaIslandContent(
                 if(event.type == "MUSIC") AudioVisualizer(color = event.color)
                 else if (event.type == "BATTERY") Text(text = event.text, color = event.color, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                 else Text(text = event.text, color = Color.LightGray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+                if (eventCount > 1) {
+                    Text(
+                        text = "${selectedEventIndex + 1}/$eventCount",
+                        color = Color.Gray,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
             }
         }
 
@@ -437,6 +531,14 @@ fun NovaIslandContent(
                     }
                 }
                 
+                if (event.progressMax > 0) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = (event.progress.toFloat() / event.progressMax.toFloat()).coerceIn(0f, 1f),
+                        modifier = Modifier.fillMaxWidth(),
+                        color = event.color
+                    )
+                }
+
                 if(event.type == "MUSIC") {
                     val hasMediaSession = event.mediaToken != null
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
