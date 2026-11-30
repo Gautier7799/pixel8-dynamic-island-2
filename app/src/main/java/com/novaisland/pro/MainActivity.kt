@@ -240,14 +240,17 @@ fun SimButton(item: Triple<String, ImageVector, Color>, modifier: Modifier) {
         val i = Intent("com.novaisland.pro.EVENT").setPackage(context.packageName)
         when(item.first) {
             "Music Player" -> { i.putExtra("type", "MUSIC"); i.putExtra("title", "Starboy"); i.putExtra("text", "The Weeknd"); i.putExtra("icon", "🎵"); i.putExtra("color", "#FF4081") }
-            "Incoming Call" -> { i.putExtra("type", "MSG"); i.putExtra("title", "Incoming Call"); i.putExtra("text", "Mom Calling..."); i.putExtra("icon", "📞"); i.putExtra("color", "#4CAF50") }
+            "Incoming Call" -> { i.putExtra("type", "CALL"); i.putExtra("title", "Incoming Call"); i.putExtra("text", "Mom Calling..."); i.putExtra("icon", "📞"); i.putExtra("color", "#4CAF50") }
             "Battery Charge" -> { i.putExtra("type", "BATTERY"); i.putExtra("title", "Charging"); i.putExtra("text", "85%"); i.putExtra("icon", "⚡"); i.putExtra("color", "#4CAF50") }
-            "Live Activity" -> { i.putExtra("type", "MSG"); i.putExtra("title", "Live Activity"); i.putExtra("text", "Uber arriving in 2 min"); i.putExtra("icon", "🚗"); i.putExtra("color", "#9C27B0") }
-            "Turn Navigation" -> { i.putExtra("type", "MSG"); i.putExtra("title", "Navigation"); i.putExtra("text", "Turn right in 500m"); i.putExtra("icon", "🧭"); i.putExtra("color", "#009688") }
-            "File Transfer" -> { i.putExtra("type", "MSG"); i.putExtra("title", "Downloading..."); i.putExtra("text", "File.zip - 45%"); i.putExtra("icon", "⬇️"); i.putExtra("color", "#00BCD4") }
+            "Live Activity" -> { i.putExtra("type", "LIVE"); i.putExtra("title", "Live Activity"); i.putExtra("text", "Uber arriving in 2 min"); i.putExtra("icon", "🚗"); i.putExtra("color", "#9C27B0") }
+            "Turn Navigation" -> { i.putExtra("type", "NAVIGATION"); i.putExtra("title", "Navigation"); i.putExtra("text", "Turn right in 500m"); i.putExtra("icon", "🧭"); i.putExtra("color", "#009688") }
+            "File Transfer" -> { i.putExtra("type", "LIVE"); i.putExtra("title", "Downloading..."); i.putExtra("text", "File.zip - 45%"); i.putExtra("icon", "⬇️"); i.putExtra("color", "#00BCD4") }
             "Hotspot Share" -> { i.putExtra("type", "MSG"); i.putExtra("title", "Personal Hotspot"); i.putExtra("text", "1 Device Connected"); i.putExtra("icon", "🔗"); i.putExtra("color", "#FF9800") }
             else -> { i.putExtra("type", "MSG"); i.putExtra("title", "Notification"); i.putExtra("text", "New message received"); i.putExtra("icon", "💬"); i.putExtra("color", "#2196F3") }
         }
+        val eventType = i.getStringExtra("type") ?: "MSG"
+        i.putExtra("eventKey", "demo:${item.first}")
+        i.putExtra("persistent", eventType in listOf("MUSIC", "CALL", "LIVE", "NAVIGATION"))
         context.sendBroadcast(i)
     }, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
