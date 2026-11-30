@@ -112,8 +112,15 @@ class NovaIslandService : AccessibilityService() {
     private val islandBackgroundOpacityState = mutableStateOf(1f)
 
     private val handler = Handler(Looper.getMainLooper())
-    private val collapseRunnable = Runnable { 
+    private val collapseRunnable = Runnable {
         if (islandModeState.value != IslandMode.IDLE) islandModeState.value = IslandMode.IDLE
+    }
+
+    private fun scheduleCollapse(delayMs: Long) {
+        handler.removeCallbacks(collapseRunnable)
+        if (!::prefs.isInitialized || prefs.getBoolean("auto_dismiss", true)) {
+            handler.postDelayed(collapseRunnable, delayMs)
+        }
     }
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -131,8 +138,8 @@ class NovaIslandService : AccessibilityService() {
 
                 currentEventState.value = IslandEvent("BATTERY", title, detail, "⚡", color, null)
                 islandModeState.value = IslandMode.EVENT_COMPACT
-                handler.removeCallbacks(collapseRunnable)
-                handler.postDelayed(collapseRunnable, 4000L)
+                val durationMs = prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L
+                scheduleCollapse(durationMs)
             }
         }
     }
@@ -155,8 +162,8 @@ class NovaIslandService : AccessibilityService() {
 
                 currentEventState.value = IslandEvent(type, title, text, icon, color, pendingIntent)
                 islandModeState.value = IslandMode.EVENT_COMPACT 
-                handler.removeCallbacks(collapseRunnable)
-                handler.postDelayed(collapseRunnable, 4500L)
+                val durationMs = prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L
+                scheduleCollapse(durationMs)
             }
             else if (intent?.action == "com.novaisland.pro.CLEAR") {
                 islandModeState.value = IslandMode.IDLE
@@ -259,14 +266,12 @@ class NovaIslandService : AccessibilityService() {
                         currentEventState.value = IslandEvent("MSG", "NOVA System", "Aucune nouvelle notification", "📫", "#FFFFFF", null)
                     }
                     islandModeState.value = IslandMode.EVENT_EXPANDED
-                    handler.removeCallbacks(collapseRunnable)
-                    handler.postDelayed(collapseRunnable, 7000L)
+                    scheduleCollapse(7000L)
                 },
                 onExpandClick = {
                     if (currentEventState.value.type != "BATTERY") {
                         islandModeState.value = IslandMode.EVENT_EXPANDED
-                        handler.removeCallbacks(collapseRunnable)
-                        handler.postDelayed(collapseRunnable, 10000L)
+                        scheduleCollapse(10000L)
                     }
                 },
                 onOpenAppClick = {
