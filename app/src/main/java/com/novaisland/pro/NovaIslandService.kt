@@ -319,25 +319,24 @@ fun NovaIslandContent(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     
-    val targetWidth = when {
-        isLandscape -> 0.dp
-        mode == IslandMode.IDLE -> baseWidth
-        mode == IslandMode.EVENT_COMPACT -> if(event.type == "BATTERY") 180.dp else 280.dp
-        mode == IslandMode.EVENT_EXPANDED -> 340.dp
-        else -> baseWidth
+    // Keep the island available in both orientations. In narrow split-screen
+    // layouts, cap event widths to the available display width.
+    val availableWidth = (configuration.screenWidthDp - 24).coerceAtLeast(180).dp
+    val targetWidth = when (mode) {
+        IslandMode.IDLE -> baseWidth
+        IslandMode.EVENT_COMPACT -> minOf(if (event.type == "BATTERY") 180.dp else 280.dp, availableWidth)
+        IslandMode.EVENT_EXPANDED -> minOf(340.dp, availableWidth)
     }
-    val targetHeight = when {
-        isLandscape -> 0.dp
-        mode == IslandMode.IDLE -> baseHeight
-        mode == IslandMode.EVENT_COMPACT -> baseHeight
-        mode == IslandMode.EVENT_EXPANDED -> 160.dp
-        else -> baseHeight
+    val targetHeight = when (mode) {
+        IslandMode.IDLE -> baseHeight
+        IslandMode.EVENT_COMPACT -> baseHeight
+        IslandMode.EVENT_EXPANDED -> 160.dp
     }
-    
+
     val animatedWidth by animateDpAsState(targetValue = targetWidth, animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f), label = "")
     val animatedHeight by animateDpAsState(targetValue = targetHeight, animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f), label = "")
     val cornerRadius by animateDpAsState(targetValue = if (mode == IslandMode.EVENT_EXPANDED) 32.dp else (baseHeight / 2f), label = "")
-    val alpha by animateFloatAsState(targetValue = if (isLandscape) 0f else 1f, animationSpec = tween(300), label = "")
+    val alpha by animateFloatAsState(targetValue = 1f, animationSpec = tween(300), label = "")
 
     Box(
         modifier = Modifier
@@ -347,7 +346,7 @@ fun NovaIslandContent(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null, 
-                enabled = !isLandscape, 
+                enabled = true, 
                 onClick = {
                     if (mode == IslandMode.IDLE) onIdleClick()
                     else if (mode == IslandMode.EVENT_COMPACT) onExpandClick()
@@ -357,7 +356,7 @@ fun NovaIslandContent(
     ) {
         // COMPACT MODE
         androidx.compose.animation.AnimatedVisibility(
-            visible = mode == IslandMode.EVENT_COMPACT && !isLandscape, 
+            visible = mode == IslandMode.EVENT_COMPACT, 
             modifier = Modifier.align(Alignment.Center),
             enter = fadeIn(tween(200)), exit = fadeOut(tween(200))
         ) {
@@ -375,7 +374,7 @@ fun NovaIslandContent(
 
         // EXPANDED MODE
         androidx.compose.animation.AnimatedVisibility(
-            visible = mode == IslandMode.EVENT_EXPANDED && !isLandscape, 
+            visible = mode == IslandMode.EVENT_EXPANDED, 
             modifier = Modifier.fillMaxSize(),
             enter = fadeIn(tween(300, delayMillis = 150)), exit = fadeOut(tween(150))
         ) {
