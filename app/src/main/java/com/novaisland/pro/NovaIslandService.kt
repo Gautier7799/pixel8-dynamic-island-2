@@ -28,7 +28,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -395,7 +394,14 @@ class NovaIslandService : AccessibilityService() {
                 )
                 handler.removeCallbacks(expandedCollapseRunnable)
                 upsertEvent(event)
-                if (type == "MUSIC" && mediaToken != null) bindMediaController(mediaToken)
+                if (type == "MUSIC") {
+                    if (mediaToken != null) bindMediaController(mediaToken)
+                    else {
+                        val fallbackMedia = activeEventsState.value.firstOrNull { it.type == "MUSIC" && it.mediaToken != null }
+                        if (fallbackMedia?.mediaToken != null) bindMediaController(fallbackMedia.mediaToken)
+                        else clearMediaController()
+                    }
+                }
                 islandModeState.value = IslandMode.EVENT_COMPACT
                 if (event.persistent) handler.removeCallbacks(collapseRunnable)
                 else {
@@ -780,7 +786,16 @@ fun NovaIslandContent(
         ) {
             Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Text(event.icon, fontSize = 14.sp)
+                    if (event.type == "MUSIC" && showMediaArtwork && event.artwork != null) {
+                        Image(
+                            bitmap = event.artwork.asImageBitmap(),
+                            contentDescription = "Album artwork",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(22.dp).clip(RoundedCornerShape(6.dp))
+                        )
+                    } else {
+                        Text(event.icon, fontSize = 14.sp)
+                    }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(text = event.title, color = adaptiveEventColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
