@@ -187,11 +187,14 @@ class NovaIslandService : AccessibilityService() {
             addAction("com.novaisland.pro.EVENT")
             addAction("com.novaisland.pro.CLEAR")
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(eventReceiver, filter, Context.RECEIVER_EXPORTED)
-        } else {
-            registerReceiver(eventReceiver, filter)
-        }
+        // These events are sent only by this app's notification listener and UI.
+        // Keep the dynamic receiver private to the app to prevent forged island events.
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            eventReceiver,
+            filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED))
 
         params = WindowManager.LayoutParams(
