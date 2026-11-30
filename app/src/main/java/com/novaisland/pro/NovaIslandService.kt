@@ -179,6 +179,12 @@ class NovaIslandService : AccessibilityService() {
         val next = (selectedEventIndexState.value + direction + events.size) % events.size
         selectedEventIndexState.value = next
         currentEventState.value = events[next]
+        val selected = events[next]
+        if (selected.type == "MUSIC" && selected.mediaToken != null &&
+            activeMediaController?.sessionToken != selected.mediaToken
+        ) {
+            bindMediaController(selected.mediaToken)
+        }
     }
     private val islandWidthState = mutableStateOf(77.dp)
     private val islandHeightState = mutableStateOf(28.dp)
@@ -571,7 +577,6 @@ class NovaIslandService : AccessibilityService() {
     }
 }
 
-@Composable
 private fun formatMediaTime(timeMs: Long): String {
     val totalSeconds = (timeMs.coerceAtLeast(0L) / 1000L)
     val minutes = totalSeconds / 60L
