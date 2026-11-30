@@ -182,7 +182,7 @@ fun StudioScreen(isEnabled: Boolean, isNotificationEnabled: Boolean) {
 
         Spacer(modifier = Modifier.height(24.dp))
         OutlinedButton(
-            onClick = { context.sendBroadcast(Intent("com.novaisland.pro.CLEAR")) }, 
+            onClick = { context.sendBroadcast(Intent("com.novaisland.pro.CLEAR").setPackage(context.packageName)) }, 
             modifier = Modifier.fillMaxWidth().height(52.dp), 
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD32F2F)), 
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFCDD2)),
@@ -216,7 +216,7 @@ fun StudioScreen(isEnabled: Boolean, isNotificationEnabled: Boolean) {
 fun SimButton(item: Triple<String, ImageVector, Color>, modifier: Modifier) {
     val context = LocalContext.current
     Card(modifier = modifier.height(64.dp).clickable {
-        val i = Intent("com.novaisland.pro.EVENT")
+        val i = Intent("com.novaisland.pro.EVENT").setPackage(context.packageName)
         when(item.first) {
             "Music Player" -> { i.putExtra("type", "MUSIC"); i.putExtra("title", "Starboy"); i.putExtra("text", "The Weeknd"); i.putExtra("icon", "🎵"); i.putExtra("color", "#FF4081") }
             "Incoming Call" -> { i.putExtra("type", "MSG"); i.putExtra("title", "Incoming Call"); i.putExtra("text", "Mom Calling..."); i.putExtra("icon", "📞"); i.putExtra("color", "#4CAF50") }
@@ -345,7 +345,7 @@ fun SettingsScreen(isEnabled: Boolean, isNotificationEnabled: Boolean) {
         
         Spacer(modifier = Modifier.height(24.dp))
         Text("About & Community", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-        SettingCard(Icons.Rounded.Info, Color(0xFFF06292), "About NOVA ISLAND Pro", "Version v3.0.0 Ultimate • Contributors & Commits", "Open Source", true)
+        SettingCard(Icons.Rounded.Info, Color(0xFFF06292), "About NOVA ISLAND Pro", "Version 3.1.0 • Development build", "Open Source", true)
         SettingCard(Icons.Rounded.People, Color(0xFFFFB74D), "Support & Feature Requests", "Star on GitHub, report issues, and join community", null, null)
 
         Spacer(modifier = Modifier.height(32.dp))
