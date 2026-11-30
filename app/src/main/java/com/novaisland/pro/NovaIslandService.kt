@@ -99,7 +99,11 @@ data class IslandEvent(
     val durationMs: Long = 0L,
     val positionMs: Long = 0L,
     val isPlaying: Boolean = false,
-    val artwork: Bitmap? = null
+    val artwork: Bitmap? = null,
+    val primaryActionIntent: PendingIntent? = null,
+    val primaryActionLabel: String = "",
+    val secondaryActionIntent: PendingIntent? = null,
+    val secondaryActionLabel: String = ""
 ) {
     val color: Color get() = try { Color(android.graphics.Color.parseColor(colorStr)) } catch(e:Exception){ Color.White }
 }
@@ -343,13 +347,29 @@ class NovaIslandService : AccessibilityService() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra<MediaSession.Token>("mediaSessionToken")
                 }
+                val primaryActionIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra("primaryActionIntent", PendingIntent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<PendingIntent>("primaryActionIntent")
+                }
+                val secondaryActionIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra("secondaryActionIntent", PendingIntent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<PendingIntent>("secondaryActionIntent")
+                }
                 val eventKey = intent.getStringExtra("eventKey") ?: "adhoc:$type:$title"
                 val event = IslandEvent(
                     type = type, title = title, text = text, icon = icon, colorStr = color,
                     pendingIntent = pendingIntent, mediaToken = mediaToken, id = eventKey,
                     persistent = intent.getBooleanExtra("persistent", false),
                     progress = intent.getIntExtra("progress", 0),
-                    progressMax = intent.getIntExtra("progressMax", 0)
+                    progressMax = intent.getIntExtra("progressMax", 0),
+                    primaryActionIntent = primaryActionIntent,
+                    primaryActionLabel = intent.getStringExtra("primaryActionLabel").orEmpty(),
+                    secondaryActionIntent = secondaryActionIntent,
+                    secondaryActionLabel = intent.getStringExtra("secondaryActionLabel").orEmpty()
                 )
                 upsertEvent(event)
                 if (type == "MUSIC" && mediaToken != null) bindMediaController(mediaToken)
@@ -508,6 +528,10 @@ class NovaIslandService : AccessibilityService() {
                 onMediaSeek = { positionMs ->
                     runCatching { activeMediaController?.transportControls?.seekTo(positionMs) }
                 },
+                onNotificationAction = { actionIntent ->
+                    runCatching { actionIntent.send() }
+                    scheduleExpandedCollapse(1800L)
+                },
                 onSettingsClick = {
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
@@ -574,6 +598,7 @@ fun NovaIslandContent(
     onOpenAppClick: () -> Unit,
     onMediaAction: (String) -> Unit,
     onMediaSeek: (Long) -> Unit,
+    onNotificationAction: (PendingIntent) -> Unit,
     onSettingsClick: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -755,6 +780,42 @@ fun NovaIslandContent(
                         }
                         IconButton(onClick = { onMediaAction("next") }, enabled = hasMediaSession) {
                             Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = if (hasMediaSession) Color.White else Color.Gray, modifier = Modifier.size(32.dp))
+                        }
+                    }
+                } else if (event.type == "CALL" &&
+                    (event.primaryActionIntent != null || event.secondaryActionIntent != null)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        event.secondaryActionIntent?.let { action ->
+                            Button(
+                                onClick = { onNotificationAction(action) },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))
+                            ) {
+                                Text(event.secondaryActionLabel.ifBlank { "Decline" }, color = Color.White, maxLines = 1)
+                            }
+                        }
+                        event.primaryActionIntent?.let { action ->
+                            Button(
+                                onClick = { onNotificationAction(action) },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32))
+                            ) {
+                                Text(event.primaryActionLabel.ifBlank { "Answer" }, color = Color.White, maxLines = 1)
+                            }
+                        }
+                    }
+                } else if (event.type == "NAVIGATION" && event.primaryActionIntent != null) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Button(
+                            onClick = { onNotificationAction(event.primaryActionIntent) },
+                            colors = ButtonDefaults.buttonColors(containerColor = event.color)
+                        ) {
+                            Text(event.primaryActionLabel.ifBlank { "Navigation action" }, color = Color.Black, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
