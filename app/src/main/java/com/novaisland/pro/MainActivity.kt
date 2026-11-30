@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.PowerManager
 import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
@@ -34,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,10 +78,28 @@ fun MainScreen(prefs: SharedPreferences) {
     val isEnabled = remember { mutableStateOf(isAccessibilityServiceEnabled(context, NovaIslandService::class.java)) }
     val isNotificationEnabled = remember { mutableStateOf(Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")?.contains(context.packageName) == true) }
     
-    LaunchedEffect(Unit) {
-        isEnabled.value = isAccessibilityServiceEnabled(context, NovaIslandService::class.java)
-        isNotificationEnabled.value = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")?.contains(context.packageName) == true
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isEnabled.value = isAccessibilityServiceEnabled(context, NovaIslandService::class.java)
+                isNotificationEnabled.value = Settings.Secure.getString(
+                    context.contentResolver,
+                    "enabled_notification_listeners"
+                )?.split(':')?.any { component ->
+                    component.equals(
+                        ComponentName(context, NovaNotificationListener::class.java).flattenToString(),
+                        ignoreCase = true
+                    )
+                } == true
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
+
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    val isBatterySaverOn = powerManager.isPowerSaveMode
 
     Scaffold(
         bottomBar = {
@@ -206,7 +227,7 @@ fun StudioScreen(isEnabled: Boolean, isNotificationEnabled: Boolean) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
             DiagChip("Accessibility", isEnabled, Modifier.weight(1f))
             DiagChip("Notification", isNotificationEnabled, Modifier.weight(1f))
-            DiagChip("Battery Saver", true, Modifier.weight(1f))
+            DiagChip("Battery Saver", !isBatterySaverOn, Modifier.weight(1f))
         }
         Spacer(modifier = Modifier.height(48.dp))
     }
