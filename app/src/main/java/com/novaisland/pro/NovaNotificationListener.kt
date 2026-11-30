@@ -16,7 +16,8 @@ class NovaNotificationListener : NotificationListenerService() {
         if (sbn.packageName == packageName) return
         if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
 
-        val extras = sbn.notification.extras
+        val notification = sbn.notification
+        val extras = notification.extras
         val appLabel = sbn.packageName.substringAfterLast('.')
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
             ?.takeIf { it.isNotBlank() }
@@ -26,19 +27,24 @@ class NovaNotificationListener : NotificationListenerService() {
             ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
 
         // Ignore empty placeholders, but keep ongoing notifications such as
-        // navigation and downloads because they represent live activities.
+        // navigation, calls, downloads and transfers as live island events.
         if (text.isBlank() && title == appLabel) return
 
-        val category = sbn.notification.category.orEmpty()
+        val category = notification.category.orEmpty()
         val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             extras.getString(Notification.EXTRA_TEMPLATE) ==
             "android.app.Notification\$MediaStyle"
+        val isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        val hasProgress = notification.progressMax > 0
+        val isLiveActivity = category == "progress" ||
+            category == "service" ||
+            (isOngoing && hasProgress)
 
         val type = when {
             isMedia -> "MUSIC"
             category == Notification.CATEGORY_CALL -> "CALL"
             category == Notification.CATEGORY_NAVIGATION -> "NAVIGATION"
-            category == "progress" || category == "service" -> "LIVE"
+            isLiveActivity -> "LIVE"
             else -> "MSG"
         }
 
@@ -72,9 +78,12 @@ class NovaNotificationListener : NotificationListenerService() {
             .putExtra("icon", icon)
             .putExtra("color", if (isMedia) "#00E676" else colorHex)
 
-        sbn.notification.contentIntent?.let {
+        // For incoming calls prefer the full-screen call UI when provided.
+        val openIntent = notification.fullScreenIntent ?: notification.contentIntent
+        openIntent?.let {
             eventIntent.putExtra("contentIntent", it)
         }
+
         // Forward the active media session so the island can control real playback.
         val mediaToken = extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
         if (mediaToken != null) eventIntent.putExtra("mediaSessionToken", mediaToken)
