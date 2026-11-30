@@ -137,7 +137,7 @@ fun MainScreen(prefs: SharedPreferences) {
 
             Box(modifier = Modifier.weight(1f)) {
                 when (selectedTab) {
-                    0 -> StudioScreen(isEnabled.value, isNotificationEnabled.value)
+                    0 -> StudioScreen(isEnabled.value, isNotificationEnabled.value, isBatterySaverOn)
                     1 -> LayoutScreen(prefs)
                     2 -> SettingsScreen(isEnabled.value, isNotificationEnabled.value)
                 }
@@ -147,7 +147,7 @@ fun MainScreen(prefs: SharedPreferences) {
 }
 
 @Composable
-fun StudioScreen(isEnabled: Boolean, isNotificationEnabled: Boolean) {
+fun StudioScreen(isEnabled: Boolean, isNotificationEnabled: Boolean, isBatterySaverOn: Boolean) {
     val context = LocalContext.current
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         
