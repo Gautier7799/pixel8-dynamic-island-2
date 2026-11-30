@@ -140,7 +140,11 @@ class NovaIslandService : AccessibilityService() {
             val nextIndex = if (wasSelected) 0 else selectedEventIndexState.value.coerceIn(0, updated.lastIndex)
             selectedEventIndexState.value = nextIndex
             currentEventState.value = updated[nextIndex]
-            if (wasSelected) islandModeState.value = IslandMode.EVENT_COMPACT
+            if (wasSelected) {
+                islandModeState.value = IslandMode.EVENT_COMPACT
+                if (updated[nextIndex].persistent) handler.removeCallbacks(collapseRunnable)
+                else scheduleCollapse(prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L)
+            }
         }
     }
 
@@ -158,7 +162,14 @@ class NovaIslandService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val collapseRunnable = Runnable {
-        if (islandModeState.value != IslandMode.IDLE) islandModeState.value = IslandMode.IDLE
+        val persistentIndex = activeEventsState.value.indexOfFirst { it.persistent }
+        if (persistentIndex >= 0) {
+            selectedEventIndexState.value = persistentIndex
+            currentEventState.value = activeEventsState.value[persistentIndex]
+            islandModeState.value = IslandMode.EVENT_COMPACT
+        } else if (islandModeState.value != IslandMode.IDLE) {
+            islandModeState.value = IslandMode.IDLE
+        }
     }
 
     private fun scheduleCollapse(delayMs: Long) {
