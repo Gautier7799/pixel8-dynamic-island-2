@@ -1,6 +1,8 @@
 package com.novaisland.pro
 
 import android.app.Notification
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.content.Intent
 import android.media.session.MediaSession
 import android.service.notification.NotificationListenerService
@@ -57,7 +59,8 @@ class NovaNotificationListener : NotificationListenerService() {
         }
 
         val pkg = sbn.packageName.lowercase()
-        val colorHex = when {
+        val iconAccentColor = resolveAppIconAccent(sbn.packageName)
+        val colorHex = iconAccentColor ?: when {
             pkg.contains("facebook") || pkg.contains("messenger") -> "#1877F2"
             pkg.contains("whatsapp") -> "#25D366"
             pkg.contains("instagram") -> "#E1306C"
@@ -134,6 +137,36 @@ class NovaNotificationListener : NotificationListenerService() {
 
         sendBroadcast(eventIntent)
     }
+
+    private fun resolveAppIconAccent(packageName: String): String? = runCatching {
+        val drawable = packageManager.getApplicationIcon(packageName)
+        val size = 32
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+
+        val hsv = FloatArray(3)
+        var bestColor: Int? = null
+        var bestScore = 0f
+        for (y in 0 until size step 2) {
+            for (x in 0 until size step 2) {
+                val pixel = bitmap.getPixel(x, y)
+                if (android.graphics.Color.alpha(pixel) < 160) continue
+                android.graphics.Color.colorToHSV(pixel, hsv)
+                val saturation = hsv[1]
+                val value = hsv[2]
+                if (saturation < 0.28f || value < 0.22f || value > 0.98f) continue
+                val score = saturation * (1f - kotlin.math.abs(value - 0.72f) * 0.35f)
+                if (score > bestScore) {
+                    bestScore = score
+                    bestColor = pixel
+                }
+            }
+        }
+        bitmap.recycle()
+        bestColor?.let { String.format("#%06X", 0xFFFFFF and it) }
+    }.getOrNull()
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         // Remove the exact notification; other active activities must remain visible.
