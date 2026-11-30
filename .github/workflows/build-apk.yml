@@ -34,6 +34,9 @@ jobs:
         uses: android-actions/setup-android@v3
 
       # --- Build & Verification ---
+      - name: Generate Gradle Wrapper
+        run: gradle wrapper --gradle-version 8.4 --no-daemon
+
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
