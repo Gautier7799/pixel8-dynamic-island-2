@@ -153,7 +153,8 @@ class NovaIslandService : AccessibilityService() {
     private fun removeEvent(eventId: String) {
         if (eventId.isBlank()) return
         val removedEvent = activeEventsState.value.firstOrNull { it.id == eventId }
-        val wasSelected = currentEventState.value.id == eventId
+        val currentEventId = currentEventState.value.id
+        val wasSelected = currentEventId == eventId
         val updated = activeEventsState.value.filterNot { it.id == eventId }
         activeEventsState.value = updated
         if (removedEvent?.type == "MUSIC") {
@@ -168,7 +169,8 @@ class NovaIslandService : AccessibilityService() {
             handler.removeCallbacks(collapseRunnable)
             handler.removeCallbacks(expandedCollapseRunnable)
         } else {
-            val nextIndex = if (wasSelected) 0 else selectedEventIndexState.value.coerceIn(0, updated.lastIndex)
+            val retainedIndex = updated.indexOfFirst { it.id == currentEventId }
+            val nextIndex = if (retainedIndex >= 0) retainedIndex else 0
             selectedEventIndexState.value = nextIndex
             currentEventState.value = updated[nextIndex]
             if (wasSelected) {
@@ -842,14 +844,23 @@ fun NovaIslandContent(
                 if(event.type == "MUSIC") {
                     val hasMediaSession = event.mediaToken != null
                     if (showMediaTimeline && event.durationMs > 0L) {
-                        var seekValue by remember(event.id, event.positionMs) {
+                        var seekValue by remember(event.id) {
                             mutableStateOf((event.positionMs.toFloat() / event.durationMs.toFloat()).coerceIn(0f, 1f))
+                        }
+                        var isSeeking by remember(event.id) { mutableStateOf(false) }
+                        LaunchedEffect(event.positionMs, event.durationMs, isSeeking) {
+                            if (!isSeeking) {
+                                seekValue = (event.positionMs.toFloat() / event.durationMs.toFloat()).coerceIn(0f, 1f)
+                            }
                         }
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Slider(
                                 value = seekValue,
-                                onValueChange = { seekValue = it },
-                                onValueChangeFinished = { onMediaSeek((seekValue * event.durationMs).toLong()) },
+                                onValueChange = { seekValue = it; isSeeking = true },
+                                onValueChangeFinished = {
+                                    onMediaSeek((seekValue * event.durationMs).toLong())
+                                    isSeeking = false
+                                },
                                 enabled = hasMediaSession,
                                 modifier = Modifier.fillMaxWidth()
                             )
