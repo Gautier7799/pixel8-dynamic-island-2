@@ -811,20 +811,6 @@ fun NovaIslandContent(
                 }
             )
     ) {
-        androidx.compose.animation.AnimatedVisibility(
-            visible = notificationGlowVisible,
-            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 4.dp),
-            enter = fadeIn(tween(140)) + expandHorizontally(tween(180)),
-            exit = fadeOut(tween(500)) + shrinkHorizontally(tween(420))
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(animatedWidth * 0.42f)
-                    .height(3.dp)
-                    .shadow(10.dp, CircleShape)
-                    .background(notificationGlowColor, CircleShape)
-            )
-        }
         // COMPACT MODE
         androidx.compose.animation.AnimatedVisibility(
             visible = mode == IslandMode.EVENT_COMPACT, 
@@ -998,6 +984,20 @@ fun NovaIslandContent(
                     }
                 }
             }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = notificationGlowVisible,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp),
+            enter = fadeIn(tween(140)) + expandHorizontally(tween(180)),
+            exit = fadeOut(tween(500)) + shrinkHorizontally(tween(420))
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(animatedWidth * 0.42f)
+                    .height(3.dp)
+                    .shadow(10.dp, CircleShape)
+                    .background(notificationGlowColor, CircleShape)
+            )
         }
     }
 }
