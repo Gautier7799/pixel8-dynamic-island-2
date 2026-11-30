@@ -166,6 +166,7 @@ class NovaIslandService : AccessibilityService() {
             currentEventState.value = IslandEvent()
             islandModeState.value = IslandMode.IDLE
             handler.removeCallbacks(collapseRunnable)
+            handler.removeCallbacks(expandedCollapseRunnable)
         } else {
             val nextIndex = if (wasSelected) 0 else selectedEventIndexState.value.coerceIn(0, updated.lastIndex)
             selectedEventIndexState.value = nextIndex
@@ -390,6 +391,7 @@ class NovaIslandService : AccessibilityService() {
                     secondaryActionIntent = secondaryActionIntent,
                     secondaryActionLabel = intent.getStringExtra("secondaryActionLabel").orEmpty()
                 )
+                handler.removeCallbacks(expandedCollapseRunnable)
                 upsertEvent(event)
                 if (type == "MUSIC" && mediaToken != null) bindMediaController(mediaToken)
                 islandModeState.value = IslandMode.EVENT_COMPACT
@@ -408,6 +410,7 @@ class NovaIslandService : AccessibilityService() {
                 currentEventState.value = IslandEvent()
                 islandModeState.value = IslandMode.IDLE
                 handler.removeCallbacks(collapseRunnable)
+                handler.removeCallbacks(expandedCollapseRunnable)
             }
         }
     }
@@ -560,6 +563,7 @@ class NovaIslandService : AccessibilityService() {
                     } catch (e: Exception) {}
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
+                    handler.removeCallbacks(expandedCollapseRunnable)
                 },
                 onMediaAction = { action ->
                     val controller = activeMediaController
