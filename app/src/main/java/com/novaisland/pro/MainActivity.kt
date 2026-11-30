@@ -350,16 +350,21 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
     var islandColor by remember { mutableStateOf(prefs.getString("island_color", "#000000") ?: "#000000") }
     var autoDismiss by remember { mutableStateOf(prefs.getBoolean("auto_dismiss", true)) }
     var eventDuration by remember { mutableStateOf(prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15).toFloat()) }
+    var maxLiveActivities by remember { mutableStateOf(prefs.getInt("max_live_activities", 3).coerceIn(1, 3).toFloat()) }
+    var gestureNavigation by remember { mutableStateOf(prefs.getBoolean("gesture_navigation", true)) }
+    var longPressGesture by remember { mutableStateOf(prefs.getBoolean("long_press_gesture", true)) }
+    var swipeCollapseGesture by remember { mutableStateOf(prefs.getBoolean("swipe_collapse_gesture", true)) }
+    var showMediaArtwork by remember { mutableStateOf(prefs.getBoolean("show_media_artwork", true)) }
+    var showMediaTimeline by remember { mutableStateOf(prefs.getBoolean("show_media_timeline", true)) }
+    var showCallActions by remember { mutableStateOf(prefs.getBoolean("show_call_actions", true)) }
+    var glassEffect by remember { mutableStateOf(prefs.getBoolean("glass_effect", true)) }
+    var adaptiveColors by remember { mutableStateOf(prefs.getBoolean("adaptive_colors", true)) }
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("Settings & Preferences", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
         Text("Configure island behaviors, colors, gesture access", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(bottom = 24.dp))
 
         Text("Island Behaviors & Launcher", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
         SettingCard(Icons.Rounded.Notifications, Color(0xFF64B5F6), "Notification Access", "Choose which apps can send notifications to NOVA", if (isNotificationEnabled) "Enabled" else "Enable access", !isNotificationEnabled) { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        SettingCard(Icons.Rounded.Apps, Color(0xFF4DD0E1), "App Shortcuts Launcher", "Quick-launch pinned apps from collapsed island", "Planned", null)
-        SettingCard(Icons.Rounded.History, Color(0xFF4DB6AC), "Notification History & Logs", "Notification archive is not available in this build", "Planned", null)
-
-        Spacer(modifier = Modifier.height(24.dp))
         Spacer(modifier = Modifier.height(24.dp))
         Text("Behavior & Timing", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
@@ -378,6 +383,41 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
                 }
                 Slider(value = eventDuration, onValueChange = { seconds -> eventDuration = seconds; prefs.edit().putInt("event_duration_seconds", seconds.toInt()).apply() }, valueRange = 3f..15f, steps = 11, enabled = autoDismiss)
                 Text("Expanded cards keep their longer viewing time. Turn off auto-dismiss to keep events visible until replaced or cleared.", color = Color.Gray, fontSize = 11.sp, lineHeight = 15.sp)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        Text("Interactions & Live Activities", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                SettingToggle("Swipe between activities", "Swipe left or right to switch up to three live events", gestureNavigation) {
+                    gestureNavigation = it
+                    prefs.edit().putBoolean("gesture_navigation", it).apply()
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFECEFF1))
+                SettingToggle("Long-press interaction", "Hold the island to expand or collapse it", longPressGesture) {
+                    longPressGesture = it
+                    prefs.edit().putBoolean("long_press_gesture", it).apply()
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFECEFF1))
+                SettingToggle("Swipe down to collapse", "Return an expanded activity to compact mode", swipeCollapseGesture) {
+                    swipeCollapseGesture = it
+                    prefs.edit().putBoolean("swipe_collapse_gesture", it).apply()
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Maximum simultaneous activities", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(maxLiveActivities.toInt().toString(), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+                Slider(
+                    value = maxLiveActivities,
+                    onValueChange = { value ->
+                        maxLiveActivities = value
+                        prefs.edit().putInt("max_live_activities", value.toInt().coerceIn(1, 3)).apply()
+                    },
+                    valueRange = 1f..3f,
+                    steps = 1
+                )
             }
         }
 
@@ -412,13 +452,46 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
                 Text("Changes apply immediately to the floating island.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
             }
         }
-        SettingCard(Icons.Rounded.Swipe, Color(0xFF7986CB), "Gesture Controls & Playground", "Gesture actions are not available in this build", "Planned", null)
+        Spacer(modifier = Modifier.height(24.dp))
+        Text("Dynamic Visual Engine", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                SettingToggle("Liquid Glass-inspired surface", "Enable translucent gradient, soft shadow and accent border", glassEffect) {
+                    glassEffect = it
+                    prefs.edit().putBoolean("glass_effect", it).apply()
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFECEFF1))
+                SettingToggle("Adaptive app colors", "Adapt accent contrast to the selected island background", adaptiveColors) {
+                    adaptiveColors = it
+                    prefs.edit().putBoolean("adaptive_colors", it).apply()
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        Text("Media & Notification Controls", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                SettingToggle("Album artwork", "Show cover art when the media session provides it", showMediaArtwork) {
+                    showMediaArtwork = it
+                    prefs.edit().putBoolean("show_media_artwork", it).apply()
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFECEFF1))
+                SettingToggle("Playback timeline", "Show track progress and allow seeking", showMediaTimeline) {
+                    showMediaTimeline = it
+                    prefs.edit().putBoolean("show_media_timeline", it).apply()
+                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFECEFF1))
+                SettingToggle("Call and navigation actions", "Show supported buttons supplied by notification apps", showCallActions) {
+                    showCallActions = it
+                    prefs.edit().putBoolean("show_call_actions", it).apply()
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
         Text("System & Core Services", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
         
-        val diagBadge = if(isEnabled && isNotificationEnabled) "Healthy" else "Action Required"
-        val diagColor = if(isEnabled && isNotificationEnabled) Color(0xFF4CAF50) else Color(0xFFEF6C00)
         SettingCard(Icons.Rounded.Security, Color(0xFF81C784), "Accessibility Service", "Required to display the floating island", if (isEnabled) "Enabled" else "Enable access", !isEnabled) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         
         Spacer(modifier = Modifier.height(24.dp))
@@ -433,6 +506,25 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
             Text(" for Nova Island Pro", color = Color.Gray, fontSize = 12.sp)
         }
         Spacer(modifier = Modifier.height(48.dp))
+    }
+}
+
+@Composable
+fun SettingToggle(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(subtitle, color = Color.Gray, fontSize = 11.sp, lineHeight = 14.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
