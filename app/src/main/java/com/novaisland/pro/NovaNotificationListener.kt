@@ -7,9 +7,13 @@ import android.service.notification.StatusBarNotification
 class NovaNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val extras = sbn.notification.extras
-        val title = extras.getString("android.title") ?: return
-        val text = extras.getCharSequence("android.text")?.toString() ?: return
-        val intent = Intent("com.novaisland.pro.EVENT")
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+            ?.takeIf { it.isNotBlank() }
+            ?: sbn.packageName.substringAfterLast('.')
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ?.takeIf { it.isNotBlank() }
+            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val intent = Intent("com.novaisland.pro.EVENT").setPackage(packageName)
         
         val contentIntent = sbn.notification.contentIntent
         if (contentIntent != null) intent.putExtra("contentIntent", contentIntent)
@@ -19,6 +23,7 @@ class NovaNotificationListener : NotificationListenerService() {
             intent.putExtra("type", "MUSIC"); intent.putExtra("title", title); intent.putExtra("text", text); intent.putExtra("icon", "🎵"); intent.putExtra("color", "#00E676")
         } else {
             if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing) return
+            if (text.isBlank() && title == sbn.packageName.substringAfterLast('.')) return
             val pkg = sbn.packageName
             val colorHex = when {
                 pkg.contains("facebook") || pkg.contains("messenger") -> "#1877F2"
