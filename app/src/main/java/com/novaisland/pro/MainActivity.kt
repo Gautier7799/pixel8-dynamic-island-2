@@ -467,7 +467,7 @@ fun SettingsScreen(prefs: SharedPreferences, isEnabled: Boolean, isNotificationE
                     prefs.edit().putBoolean("adaptive_colors", it).apply()
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = Color(0xFFECEFF1))
-                SettingToggle("Notification edge glow", "Show a short app-colored light bar below the Dynamic Island", notificationEdgeGlow) {
+                SettingToggle("Notification edge glow", "Briefly illuminate the edge below the island using the sender app icon color", notificationEdgeGlow) {
                     notificationEdgeGlow = it
                     prefs.edit().putBoolean("notification_edge_glow", it).apply()
                 }
