@@ -88,7 +88,7 @@ class NovaNotificationListener : NotificationListenerService() {
             action?.title?.toString()?.takeIf { it.isNotBlank() }.orEmpty()
         val answerAction = if (type == "CALL") notificationActions.firstOrNull { action ->
             val label = actionLabel(action).lowercase()
-            action.actionIntent != null && listOf("answer", "accept", "pick up", "répond", "قبول", "رد").any(label::contains)
+            action.actionIntent != null && listOf("answer", "accept", "pick up", "répond", "قبول", "رد").any { keyword -> label.contains(keyword) }
         } else null
         val declineAction = if (type == "CALL") notificationActions.firstOrNull { action ->
             val label = actionLabel(action).lowercase()
