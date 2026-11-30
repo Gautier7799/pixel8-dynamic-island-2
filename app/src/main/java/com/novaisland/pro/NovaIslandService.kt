@@ -20,8 +20,9 @@ import android.view.accessibility.AccessibilityEvent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -161,13 +162,18 @@ class NovaIslandService : AccessibilityService() {
     private val islandBackgroundOpacityState = mutableStateOf(1f)
 
     private val handler = Handler(Looper.getMainLooper())
+    // Compact-event timeout and expanded-view timeout are separate: expanded
+    // activities return to compact mode instead of disappearing abruptly.
     private val collapseRunnable = Runnable {
-        val persistentIndex = activeEventsState.value.indexOfFirst { it.persistent }
-        if (persistentIndex >= 0) {
-            selectedEventIndexState.value = persistentIndex
-            currentEventState.value = activeEventsState.value[persistentIndex]
+        if (currentEventState.value.persistent) return@Runnable
+        if (islandModeState.value != IslandMode.IDLE) islandModeState.value = IslandMode.IDLE
+    }
+
+    private val expandedCollapseRunnable = Runnable {
+        if (activeEventsState.value.isNotEmpty()) {
             islandModeState.value = IslandMode.EVENT_COMPACT
-        } else if (islandModeState.value != IslandMode.IDLE) {
+            scheduleCollapse(prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L)
+        } else {
             islandModeState.value = IslandMode.IDLE
         }
     }
@@ -177,6 +183,28 @@ class NovaIslandService : AccessibilityService() {
         if (currentEventState.value.persistent) return
         if (!::prefs.isInitialized || prefs.getBoolean("auto_dismiss", true)) {
             handler.postDelayed(collapseRunnable, delayMs)
+        }
+    }
+
+    private fun scheduleExpandedCollapse(delayMs: Long) {
+        handler.removeCallbacks(expandedCollapseRunnable)
+        handler.postDelayed(expandedCollapseRunnable, delayMs)
+    }
+
+    private fun expandCurrentEvent() {
+        if (currentEventState.value.type == "BATTERY") return
+        handler.removeCallbacks(collapseRunnable)
+        islandModeState.value = IslandMode.EVENT_EXPANDED
+        scheduleExpandedCollapse(10000L)
+    }
+
+    private fun collapseToCompact() {
+        handler.removeCallbacks(expandedCollapseRunnable)
+        if (activeEventsState.value.isEmpty()) {
+            islandModeState.value = IslandMode.IDLE
+        } else {
+            islandModeState.value = IslandMode.EVENT_COMPACT
+            scheduleCollapse(prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L)
         }
     }
 
@@ -355,14 +383,15 @@ class NovaIslandService : AccessibilityService() {
                         currentEventState.value = IslandEvent("MSG", "NOVA System", "Aucune nouvelle notification", "📫", "#FFFFFF", null)
                     }
                     islandModeState.value = IslandMode.EVENT_EXPANDED
-                    scheduleCollapse(7000L)
+                    scheduleExpandedCollapse(7000L)
                 },
-                onExpandClick = {
-                    if (currentEventState.value.type != "BATTERY") {
-                        islandModeState.value = IslandMode.EVENT_EXPANDED
-                        scheduleCollapse(10000L)
-                    }
+                onExpandClick = { expandCurrentEvent() },
+                onLongPress = {
+                    if (islandModeState.value == IslandMode.EVENT_EXPANDED) collapseToCompact()
+                    else if (islandModeState.value == IslandMode.EVENT_COMPACT) expandCurrentEvent()
+                    else onIdleClick()
                 },
+                onSwipeDown = { collapseToCompact() },
                 onOpenAppClick = {
                     try { 
                         currentEventState.value.pendingIntent?.send()
@@ -390,6 +419,7 @@ class NovaIslandService : AccessibilityService() {
                 onSettingsClick = {
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
+                    handler.removeCallbacks(expandedCollapseRunnable)
                     val intent = Intent(context, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP) }
                     context.startActivity(intent)
                 }
@@ -437,7 +467,9 @@ fun NovaIslandContent(
     backgroundColor: Color,
     backgroundOpacity: Float,
     onIdleClick: () -> Unit,
-    onExpandClick: () -> Unit, 
+    onExpandClick: () -> Unit,
+    onLongPress: () -> Unit,
+    onSwipeDown: () -> Unit,
     onOpenAppClick: () -> Unit,
     onMediaAction: (String) -> Unit,
     onSettingsClick: () -> Unit
@@ -448,21 +480,32 @@ fun NovaIslandContent(
     // Keep the island available in both orientations. In narrow split-screen
     // layouts, cap event widths to the available display width.
     val availableWidth = (configuration.screenWidthDp - 24).coerceAtLeast(180).dp
+    val expandedWidth = when (event.type) {
+        "MUSIC" -> 330.dp
+        "CALL", "NAVIGATION" -> 316.dp
+        else -> if (event.progressMax > 0) 324.dp else 300.dp
+    }
+    val expandedHeight = when {
+        event.type == "MUSIC" -> 184.dp
+        event.progressMax > 0 -> 172.dp
+        event.type == "CALL" -> 168.dp
+        else -> 156.dp
+    }
     val targetWidth = when (mode) {
         IslandMode.IDLE -> baseWidth
         IslandMode.EVENT_COMPACT -> minOf(if (event.type == "BATTERY") 180.dp else 280.dp, availableWidth)
-        IslandMode.EVENT_EXPANDED -> minOf(340.dp, availableWidth)
+        IslandMode.EVENT_EXPANDED -> minOf(if (isLandscape) 300.dp else expandedWidth, availableWidth)
     }
     val targetHeight = when (mode) {
         IslandMode.IDLE -> baseHeight
         IslandMode.EVENT_COMPACT -> baseHeight
-        IslandMode.EVENT_EXPANDED -> 160.dp
+        IslandMode.EVENT_EXPANDED -> if (isLandscape) minOf(expandedHeight, 148.dp) else expandedHeight
     }
 
-    val animatedWidth by animateDpAsState(targetValue = targetWidth, animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f), label = "")
-    val animatedHeight by animateDpAsState(targetValue = targetHeight, animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f), label = "")
-    val cornerRadius by animateDpAsState(targetValue = if (mode == IslandMode.EVENT_EXPANDED) 32.dp else (baseHeight / 2f), label = "")
-    val alpha by animateFloatAsState(targetValue = 1f, animationSpec = tween(300), label = "")
+    val animatedWidth by animateDpAsState(targetValue = targetWidth, animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f), label = "island-width")
+    val animatedHeight by animateDpAsState(targetValue = targetHeight, animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f), label = "island-height")
+    val cornerRadius by animateDpAsState(targetValue = if (mode == IslandMode.EVENT_EXPANDED) 28.dp else (baseHeight / 2f), animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f), label = "island-corners")
+    val alpha by animateFloatAsState(targetValue = 1f, animationSpec = tween(220), label = "island-alpha")
 
     Box(
         modifier = Modifier
@@ -481,17 +524,31 @@ fun NovaIslandContent(
                     }
                 )
             }
+            .pointerInput(mode) {
+                var dragDistance = 0f
+                detectVerticalDragGestures(
+                    onVerticalDrag = { change, dragAmount ->
+                        dragDistance += dragAmount
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        if (dragDistance >= 48f && mode == IslandMode.EVENT_EXPANDED) onSwipeDown()
+                    }
+                )
+            }
+            .pointerInput(mode) {
+                detectTapGestures(
+                    onTap = {
+                        when (mode) {
+                            IslandMode.IDLE -> onIdleClick()
+                            IslandMode.EVENT_COMPACT -> onExpandClick()
+                            IslandMode.EVENT_EXPANDED -> onOpenAppClick()
+                        }
+                    },
+                    onLongPress = { onLongPress() }
+                )
+            }
             .background(backgroundColor.copy(alpha = backgroundOpacity), RoundedCornerShape(cornerRadius))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null, 
-                enabled = true, 
-                onClick = {
-                    if (mode == IslandMode.IDLE) onIdleClick()
-                    else if (mode == IslandMode.EVENT_COMPACT) onExpandClick()
-                    else if (mode == IslandMode.EVENT_EXPANDED) onOpenAppClick()
-                }
-            )
     ) {
         // COMPACT MODE
         androidx.compose.animation.AnimatedVisibility(
