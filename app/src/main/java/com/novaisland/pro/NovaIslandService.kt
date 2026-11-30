@@ -8,6 +8,8 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -75,7 +77,8 @@ data class IslandEvent(
     val text: String = "", 
     val icon: String = "💬", 
     val colorStr: String = "#FFFFFF",
-    val pendingIntent: PendingIntent? = null
+    val pendingIntent: PendingIntent? = null,
+    val mediaToken: MediaSession.Token? = null
 ) {
     val color: Color get() = try { Color(android.graphics.Color.parseColor(colorStr)) } catch(e:Exception){ Color.White }
 }
@@ -160,7 +163,13 @@ class NovaIslandService : AccessibilityService() {
                     intent.getParcelableExtra<PendingIntent>("contentIntent")
                 }
 
-                currentEventState.value = IslandEvent(type, title, text, icon, color, pendingIntent)
+                val mediaToken = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra("mediaSessionToken", MediaSession.Token::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<MediaSession.Token>("mediaSessionToken")
+                }
+                currentEventState.value = IslandEvent(type, title, text, icon, color, pendingIntent, mediaToken)
                 islandModeState.value = IslandMode.EVENT_COMPACT 
                 val durationMs = prefs.getInt("event_duration_seconds", 5).coerceIn(3, 15) * 1000L
                 scheduleCollapse(durationMs)
@@ -282,6 +291,23 @@ class NovaIslandService : AccessibilityService() {
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
                 },
+                onMediaAction = { action ->
+                    val token = currentEventState.value.mediaToken
+                    if (token != null) runCatching {
+                        val controller = MediaController(this@NovaIslandService, token)
+                        when (action) {
+                            "previous" -> controller.transportControls.skipToPrevious()
+                            "next" -> controller.transportControls.skipToNext()
+                            "toggle" -> {
+                                if (controller.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING) {
+                                    controller.transportControls.pause()
+                                } else {
+                                    controller.transportControls.play()
+                                }
+                            }
+                        }
+                    }
+                },
                 onSettingsClick = {
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
@@ -330,6 +356,7 @@ fun NovaIslandContent(
     onIdleClick: () -> Unit,
     onExpandClick: () -> Unit, 
     onOpenAppClick: () -> Unit,
+    onMediaAction: (String) -> Unit,
     onSettingsClick: () -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -411,10 +438,17 @@ fun NovaIslandContent(
                 }
                 
                 if(event.type == "MUSIC") {
+                    val hasMediaSession = event.mediaToken != null
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.SkipPrevious, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
-                        Icon(Icons.Rounded.PauseCircleFilled, contentDescription = null, tint = event.color, modifier = Modifier.size(52.dp))
-                        Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+                        IconButton(onClick = { onMediaAction("previous") }, enabled = hasMediaSession) {
+                            Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track", tint = if (hasMediaSession) Color.White else Color.Gray, modifier = Modifier.size(32.dp))
+                        }
+                        IconButton(onClick = { onMediaAction("toggle") }, enabled = hasMediaSession) {
+                            Icon(Icons.Rounded.PlayCircleFilled, contentDescription = "Play or pause", tint = if (hasMediaSession) event.color else Color.Gray, modifier = Modifier.size(48.dp))
+                        }
+                        IconButton(onClick = { onMediaAction("next") }, enabled = hasMediaSession) {
+                            Icon(Icons.Rounded.SkipNext, contentDescription = "Next track", tint = if (hasMediaSession) Color.White else Color.Gray, modifier = Modifier.size(32.dp))
+                        }
                     }
                 } else {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

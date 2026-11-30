@@ -2,6 +2,7 @@ package com.novaisland.pro
 
 import android.app.Notification
 import android.content.Intent
+import android.media.session.MediaSession
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -74,6 +75,9 @@ class NovaNotificationListener : NotificationListenerService() {
         sbn.notification.contentIntent?.let {
             eventIntent.putExtra("contentIntent", it)
         }
+        // Forward the active media session so the island can control real playback.
+        val mediaToken = extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+        if (mediaToken != null) eventIntent.putExtra("mediaSessionToken", mediaToken)
 
         activeNotificationKey = sbn.key
         sendBroadcast(eventIntent)
