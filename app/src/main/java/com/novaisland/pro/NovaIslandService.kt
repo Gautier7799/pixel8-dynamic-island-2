@@ -100,6 +100,9 @@ class NovaIslandService : AccessibilityService() {
     private lateinit var params: WindowManager.LayoutParams
     private lateinit var prefs: SharedPreferences
     private val lifecycleOwner = MyLifecycleOwner()
+    private var eventReceiverRegistered = false
+    private var batteryReceiverRegistered = false
+    private var overlayAdded = false
 
     private val islandModeState = mutableStateOf(IslandMode.IDLE)
     private val currentEventState = mutableStateOf(IslandEvent())
@@ -164,13 +167,24 @@ class NovaIslandService : AccessibilityService() {
         when (key) {
             "width" -> islandWidthState.value = sharedPreferences.getInt("width", 77).dp
             "height" -> islandHeightState.value = sharedPreferences.getInt("height", 28).dp
-            "pos_x" -> { params.x = sharedPreferences.getInt("pos_x", 0); windowManager.updateViewLayout(composeView, params) }
-            "pos_y" -> { params.y = sharedPreferences.getInt("pos_y", 28); windowManager.updateViewLayout(composeView, params) }
+            "pos_x" -> {
+                if (::params.isInitialized && ::composeView.isInitialized && overlayAdded) {
+                    params.x = sharedPreferences.getInt("pos_x", 0)
+                    runCatching { windowManager.updateViewLayout(composeView, params) }
+                }
+            }
+            "pos_y" -> {
+                if (::params.isInitialized && ::composeView.isInitialized && overlayAdded) {
+                    params.y = sharedPreferences.getInt("pos_y", 28)
+                    runCatching { windowManager.updateViewLayout(composeView, params) }
+                }
+            }
         }
     }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        if (overlayAdded) return
         prefs = getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         
@@ -200,10 +214,12 @@ class NovaIslandService : AccessibilityService() {
             filter,
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        eventReceiverRegistered = true
         registerReceiver(batteryReceiver, IntentFilter().apply {
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         })
+        batteryReceiverRegistered = true
 
         params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -261,18 +277,31 @@ class NovaIslandService : AccessibilityService() {
             )
         }
         windowManager.addView(composeView, params)
+        overlayAdded = true
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
     override fun onDestroy() {
-        super.onDestroy()
-        unregisterReceiver(eventReceiver)
-        unregisterReceiver(batteryReceiver)
-        prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        handler.removeCallbacksAndMessages(null)
+        if (eventReceiverRegistered) {
+            runCatching { unregisterReceiver(eventReceiver) }
+            eventReceiverRegistered = false
+        }
+        if (batteryReceiverRegistered) {
+            runCatching { unregisterReceiver(batteryReceiver) }
+            batteryReceiverRegistered = false
+        }
+        if (::prefs.isInitialized) {
+            prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        }
+        if (::composeView.isInitialized && overlayAdded && ::windowManager.isInitialized) {
+            runCatching { windowManager.removeView(composeView) }
+            overlayAdded = false
+        }
         lifecycleOwner.onDestroy()
-        if (::composeView.isInitialized) windowManager.removeView(composeView)
+        super.onDestroy()
     }
 }
 
