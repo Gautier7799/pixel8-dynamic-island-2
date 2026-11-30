@@ -13,7 +13,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
-import com.dynamicisland.pixel8.R
+import com.novaisland.pro.R
 
 class Pixel8IslandOverlayService : Service() {
 
