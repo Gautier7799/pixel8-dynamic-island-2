@@ -87,7 +87,9 @@ class NovaNotificationListener : NotificationListenerService() {
 
         if (isMedia) runCatching { MediaSessionBridge.refresh(this) }
 
-        if (!AppFilter.allows(prefs, sbn.packageName)) return
+        // Media, calls and navigation are system-level activities: they always get through.
+        // Plain messages only surface for apps the user allowed.
+        if (!isMedia && !isCall && !isNav && !AppFilter.allows(prefs, sbn.packageName)) return
 
         val actions = notification.actions?.take(2)?.mapNotNull { action ->
             val title = action.title?.toString() ?: return@mapNotNull null
@@ -132,6 +134,11 @@ class NovaNotificationListener : NotificationListenerService() {
             }
         }
         sendBroadcast(intent)
+
+        // Optional: drop the original notification so the user does not read the same thing twice.
+        if (prefs.getBoolean(IslandSettings.KEY_SILENCE, false) && !isMedia && !isCall) {
+            runCatching { cancelNotification(sbn.key) }
+        }
     }
 
     /** Brand colour of the posting app, used for the island accents. */

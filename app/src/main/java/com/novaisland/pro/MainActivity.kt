@@ -817,6 +817,11 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                 settings.lockActivity
             ) { onSettingsChanged(settings.copy(lockActivity = it)) }
             ToggleRow(
+                "Ne pas répéter l'notification",
+                "Efface l'notification d'origine une fois affichée dans l'île",
+                settings.silenceNotifications
+            ) { onSettingsChanged(settings.copy(silenceNotifications = it)) }
+            ToggleRow(
                 "Masquer en mode paysage",
                 "La capsule disparaît pendant une vidéo ou un jeu",
                 settings.hideInLandscape

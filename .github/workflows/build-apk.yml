@@ -54,6 +54,9 @@ jobs:
       - name: Build debug APK
         run: ./gradlew clean assembleDebug --no-daemon --stacktrace
 
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Upload APK to Actions
         uses: actions/upload-artifact@v4
         with:

@@ -106,11 +106,13 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
+import com.novaisland.pro.data.IslandPriority
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.NotificationLog
 import com.novaisland.pro.data.MediaSnapshot
+import com.novaisland.pro.ui.Metrics
 import com.novaisland.pro.ui.NovaTheme
 import com.novaisland.pro.ui.tr
 import kotlinx.coroutines.delay
@@ -156,6 +158,9 @@ data class IslandEvent(
     val replyInputs: Array<RemoteInput>? = null,
     val replyResultKey: String? = null
 ) {
+    val priority: Int
+        get() = IslandPriority.rank(type, isTimer = timerEnd != null, hasProgress = progress != null)
+
     val color: Color
         get() = try {
             Color(android.graphics.Color.parseColor(colorStr))
@@ -302,7 +307,7 @@ fun NovaIslandContent(
     val barHeight = maxOf(tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
-    val expandedWidth = minOf(371.dp, maxWidth)
+    val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
@@ -340,8 +345,8 @@ fun NovaIslandContent(
     )
     val barRadius = minOf(baseHeight / 2, settings.cornerDp.dp)
     val animatedWidth = baseWidth + (expandedWidth - baseWidth) * expand.value
-    val animatedHeight = baseHeight + (170.dp - baseHeight) * expand.value
-    val cornerRadius = barRadius + (40.dp - barRadius) * expand.value
+    val animatedHeight = baseHeight + (Metrics.cardHeight - baseHeight) * expand.value
+    val cornerRadius = barRadius + (Metrics.cardRadius - barRadius) * expand.value
     val visible by animateFloatAsState(1f, tween(200), label = "alpha")
 
     val view = LocalView.current
@@ -605,15 +610,15 @@ private fun CapsuleBody(
 
             // Expanded card
             Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
-                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp)) {
+                Column(modifier = Modifier.fillMaxSize().padding(Metrics.l)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IslandAppIcon(event, size = 34.dp, radius = 10.dp)
+                        IslandAppIcon(event, size = Metrics.iconLarge, radius = 10.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = headerTitle,
                                 color = Color.White,
-                                fontSize = 15.sp,
+                                fontSize = Metrics.titleSize,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = (-0.2).sp,
                                 maxLines = 1,
@@ -642,7 +647,7 @@ private fun CapsuleBody(
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = null,
-                                tint = Color.White.copy(alpha = 0.85f),
+                                tint = Color.White.copy(alpha = Metrics.BODY_ALPHA),
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -654,7 +659,7 @@ private fun CapsuleBody(
                         event.progress != null -> {
                             Text(
                                 text = body,
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
                                 fontSize = 12.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -674,7 +679,7 @@ private fun CapsuleBody(
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     text = body,
-                                    color = Color.White.copy(alpha = 0.6f),
+                                    color = Color.White.copy(alpha = Metrics.SECONDARY_ALPHA),
                                     fontSize = 12.sp,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
@@ -690,7 +695,7 @@ private fun CapsuleBody(
                                     Spacer(Modifier.width(12.dp))
                                     Text(
                                         text = body,
-                                        color = Color.White.copy(alpha = 0.85f),
+                                        color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
                                         fontSize = 12.5.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
@@ -700,7 +705,7 @@ private fun CapsuleBody(
                         }
                         else -> Text(
                             text = body,
-                            color = Color.White.copy(alpha = 0.85f),
+                            color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
                             fontSize = 13.sp,
                             lineHeight = 17.sp,
                             maxLines = 3,
@@ -712,7 +717,7 @@ private fun CapsuleBody(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             tr("Applications récentes"),
-                            color = Color.White.copy(alpha = 0.45f),
+                            color = Color.White.copy(alpha = Metrics.TERTIARY_ALPHA),
                             fontSize = 10.5.sp
                         )
                         Spacer(Modifier.height(6.dp))
@@ -733,7 +738,7 @@ private fun CapsuleBody(
                                 ) {
                                     Text(
                                         label,
-                                        color = Color.White.copy(alpha = 0.85f),
+                                        color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
                                         fontSize = 11.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -834,7 +839,7 @@ private fun CapsuleBody(
                         }
                         Text(
                             text = ClockFormat.format(Date()),
-                            color = Color.White.copy(alpha = 0.4f),
+                            color = Color.White.copy(alpha = Metrics.TERTIARY_ALPHA),
                             fontSize = 11.sp
                         )
                     }
@@ -1078,12 +1083,13 @@ class NovaIslandService : AccessibilityService() {
     }
 
     private fun showEvent(event: IslandEvent) {
-        eventsState.value = (eventsState.value + event).takeLast(3)
-        currentIndexState.value = eventsState.value.lastIndex
+        // Highest rank first, newest first inside the same rank.
+        eventsState.value = IslandPriority.sort(eventsState.value + event) { it.priority }.take(3)
+        currentIndexState.value = 0
         val settings = settingsState.value
         islandModeState.value = when {
             event.isCall -> IslandMode.EVENT_EXPANDED
-            settings.discreteMode -> IslandMode.GLOW
+            settings.discreteMode && event.priority >= IslandPriority.IMPORTANT -> IslandMode.GLOW
             settings.autoExpand -> IslandMode.EVENT_EXPANDED
             else -> IslandMode.EVENT_COMPACT
         }

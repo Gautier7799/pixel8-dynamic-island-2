@@ -107,6 +107,8 @@ private val ARABIC = mapOf(
     "Lecture en cours" to "قيد التشغيل",
     "Terminé" to "انتهى",
     "En cours" to "قيد التنفيذ",
+    "Ne pas répéter l'notification" to "عدم تكرار الإشعار",
+    "Efface l'notification d'origine une fois affichée dans l'île" to "يمسح الإشعار الأصلي بعد عرضه في الجزيرة",
     "Masquer en mode paysage" to "إخفاء في الوضع الأفقي",
     "La capsule disparaît pendant une vidéo ou un jeu" to "تختفي الكبسولة أثناء الفيديو أو اللعب",
     "Suggestions" to "اقتراحات",

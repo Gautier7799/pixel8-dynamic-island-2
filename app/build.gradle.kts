@@ -14,7 +14,23 @@ android {
             keyAlias = "novaisland"
             keyPassword = "novaisland"
         }
+        create("release") {
+            val injected = System.getenv("NOVA_KEYSTORE_PATH")
+            storeFile = file(injected ?: "../debug.keystore")
+            storePassword = System.getenv("NOVA_KEYSTORE_PASSWORD") ?: "novaisland"
+            keyAlias = System.getenv("NOVA_KEY_ALIAS") ?: "novaisland"
+            keyPassword = System.getenv("NOVA_KEY_PASSWORD") ?: "novaisland"
+        }
     }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            // CI can inject a private release key; without it the committed key keeps the
+            // signature stable so every published APK installs over the previous one.
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    testOptions { unitTests.isReturnDefaultValues = true }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
 }
@@ -31,4 +47,5 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.animation:animation")
+    testImplementation("junit:junit:4.13.2")
 }
