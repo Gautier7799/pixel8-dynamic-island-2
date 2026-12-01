@@ -120,7 +120,7 @@ class NovaNotificationListener : NotificationListenerService() {
             putExtra("packageName", sbn.packageName)
             replyAction?.let { reply ->
                 putExtra("replyActionIntent", reply.actionIntent)
-                putParcelableArrayExtra("replyInputs", reply.remoteInputs)
+                putExtra("replyInputs", reply.remoteInputs)
                 putExtra("replyResultKey", reply.remoteInputs?.firstOrNull()?.resultKey)
             }
         }

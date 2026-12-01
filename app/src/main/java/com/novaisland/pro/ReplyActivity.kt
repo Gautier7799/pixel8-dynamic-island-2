@@ -125,7 +125,7 @@ fun replyIntent(
 ) = android.content.Intent(context, ReplyActivity::class.java).apply {
     addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
     putExtra("replyActionIntent", actionIntent)
-    putParcelableArrayExtra("replyInputs", inputs)
+    putExtra("replyInputs", inputs)
     putExtra("replyResultKey", resultKey)
     putExtra("appLabel", appLabel)
 }
