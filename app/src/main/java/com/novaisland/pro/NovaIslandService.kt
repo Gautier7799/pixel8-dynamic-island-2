@@ -73,6 +73,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +113,7 @@ import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.NovaTheme
 import com.novaisland.pro.ui.tr
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -296,21 +298,30 @@ fun NovaIslandContent(
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
-    val targetWidth = when {
-        expanded -> expandedWidth
-        mode == IslandMode.EVENT_COMPACT -> barWidth
-        else -> compactWidth
+    // 0 = bar, 1 = card. Driven by the drag so the island follows the finger, then springs.
+    val expand = remember { Animatable(if (expanded) 1f else 0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(expanded) {
+        expand.animateTo(
+            if (expanded) 1f else 0f,
+            spring(dampingRatio = 0.82f, stiffness = 420f)
+        )
     }
-    val targetHeight = when {
-        expanded -> 170.dp
-        mode == IslandMode.EVENT_COMPACT -> barHeight
-        else -> compactHeight
-    }
-    val targetRadius = if (expanded) 40.dp else minOf(compactHeight / 2, settings.cornerDp.dp)
 
-    val animatedWidth by animateDpAsState(targetWidth, spring(dampingRatio = 0.78f, stiffness = 420f), label = "width")
-    val animatedHeight by animateDpAsState(targetHeight, spring(dampingRatio = 0.78f, stiffness = 420f), label = "height")
-    val cornerRadius by animateDpAsState(targetRadius, spring(dampingRatio = 0.78f, stiffness = 420f), label = "radius")
+    val baseWidth by animateDpAsState(
+        if (mode == IslandMode.EVENT_COMPACT) barWidth else compactWidth,
+        spring(dampingRatio = 0.8f, stiffness = 400f),
+        label = "baseWidth"
+    )
+    val baseHeight by animateDpAsState(
+        if (mode == IslandMode.EVENT_COMPACT) barHeight else compactHeight,
+        spring(dampingRatio = 0.8f, stiffness = 400f),
+        label = "baseHeight"
+    )
+    val barRadius = minOf(baseHeight / 2, settings.cornerDp.dp)
+    val animatedWidth = baseWidth + (expandedWidth - baseWidth) * expand.value
+    val animatedHeight = baseHeight + (170.dp - baseHeight) * expand.value
+    val cornerRadius = barRadius + (40.dp - barRadius) * expand.value
     val visible by animateFloatAsState(1f, tween(200), label = "alpha")
 
     // Three pulses on arrival, then the ring fades out: noticeable but discreet.
@@ -367,13 +378,14 @@ fun NovaIslandContent(
                 .pointerInput(mode, settings) {
                     var dragY = 0f
                     var dragX = 0f
+                    var startExpand = 0f
                     detectDragGestures(
-                        onDragStart = { dragY = 0f; dragX = 0f },
+                        onDragStart = { dragY = 0f; dragX = 0f; startExpand = expand.value },
                         onDragEnd = {
                             when {
-                                dragY <= -32f && settings.swipeUpToDismiss -> onDismiss()
-                                dragY >= 32f && settings.swipeDownToExpand -> onExpand()
-                                abs(dragX) >= 32f -> onNextActivity()
+                                dragY <= -48f && settings.swipeUpToDismiss -> onDismiss()
+                                abs(dragX) >= 48f -> onNextActivity()
+                                expand.value > 0.45f -> onExpand()
                             }
                             dragY = 0f
                             dragX = 0f
@@ -382,6 +394,10 @@ fun NovaIslandContent(
                         change.consume()
                         dragY += dragAmount.y
                         dragX += dragAmount.x
+                        if (settings.swipeDownToExpand && abs(dragY) > abs(dragX)) {
+                            val next = (startExpand + dragY / 190f).coerceIn(0f, 1f)
+                            scope.launch { expand.snapTo(next) }
+                        }
                     }
                 }
                 .combinedClickable(
@@ -406,6 +422,7 @@ fun NovaIslandContent(
                 body = body,
                 remaining = remaining,
                 expanded = expanded,
+                expand = expand.value,
                 onDismiss = onDismiss,
                 onOpenApp = onOpenApp,
                 onReply = onReply
@@ -446,6 +463,7 @@ private fun CapsuleBody(
     body: String,
     remaining: Long?,
     expanded: Boolean,
+    expand: Float,
     onDismiss: () -> Unit,
     onOpenApp: () -> Unit,
     onReply: () -> Unit
@@ -462,11 +480,11 @@ private fun CapsuleBody(
 
     Box(modifier = Modifier.fillMaxSize()) {
             // Idle / glow: only the app icon, no text.
-            AnimatedVisibility(
-                visible = mode == IslandMode.IDLE || mode == IslandMode.GLOW,
-                modifier = Modifier.align(Alignment.Center),
-                enter = fadeIn(tween(160)),
-                exit = fadeOut(tween(90))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) 1f else 0f),
+                contentAlignment = Alignment.Center
             ) {
                 if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
                     IslandAppIcon(
@@ -478,11 +496,11 @@ private fun CapsuleBody(
             }
 
             // Compact: leading slot (icon + title) and trailing slot (value), iOS split style.
-            AnimatedVisibility(
-                visible = mode == IslandMode.EVENT_COMPACT,
-                modifier = Modifier.align(Alignment.Center),
-                enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.94f),
-                exit = fadeOut(tween(90))
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (mode == IslandMode.EVENT_COMPACT) (1f - expand).coerceIn(0f, 1f) else 0f),
+                contentAlignment = Alignment.Center
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -534,12 +552,7 @@ private fun CapsuleBody(
             }
 
             // Expanded card
-            AnimatedVisibility(
-                visible = expanded,
-                modifier = Modifier.fillMaxSize(),
-                enter = fadeIn(tween(240, delayMillis = 90)) + scaleIn(tween(240, delayMillis = 90), initialScale = 0.96f),
-                exit = fadeOut(tween(110))
-            ) {
+            Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
                 Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IslandAppIcon(event, size = 30.dp, radius = 9.dp)
@@ -1186,6 +1199,12 @@ class NovaIslandService : AccessibilityService() {
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    setBlurBehindRadius(28)
+                }
             }
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = (settings.posXDp * resources.displayMetrics.density).toInt()
