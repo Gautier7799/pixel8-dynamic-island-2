@@ -1,39 +1,92 @@
 package com.novaisland.pro
+
 import android.app.Notification
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.LoggedNotification
+import com.novaisland.pro.data.NotificationLog
 
+/**
+ * Turns posted notifications into island events and keeps a local history of them.
+ * Nothing is uploaded anywhere; the log lives in SharedPreferences on the device.
+ */
 class NovaNotificationListener : NotificationListenerService() {
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
-        val extras = sbn.notification.extras
-        val title = extras.getString("android.title") ?: return
-        val text = extras.getCharSequence("android.text")?.toString() ?: return
-        val intent = Intent("com.novaisland.pro.EVENT")
-        
-        val contentIntent = sbn.notification.contentIntent
-        if (contentIntent != null) intent.putExtra("contentIntent", contentIntent)
 
-        val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) || extras.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$MediaStyle"
-        if (isMedia) {
-            intent.putExtra("type", "MUSIC"); intent.putExtra("title", title); intent.putExtra("text", text); intent.putExtra("icon", "🎵"); intent.putExtra("color", "#00E676")
-        } else {
-            if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing) return
-            val pkg = sbn.packageName
-            val colorHex = when {
-                pkg.contains("facebook") || pkg.contains("messenger") -> "#1877F2"
-                pkg.contains("whatsapp") -> "#25D366"
-                pkg.contains("instagram") -> "#E1306C"
-                pkg.contains("twitter") || pkg.contains("x") -> "#1DA1F2"
-                pkg.contains("snapchat") -> "#FFFC00"
-                pkg.contains("tiktok") -> "#00F2FE"
-                pkg.contains("youtube") -> "#FF0000"
-                pkg.contains("gmail") -> "#EA4335"
-                pkg.contains("telegram") -> "#0088CC"
-                else -> "#FFFFFF"
-            }
-            intent.putExtra("type", "MSG"); intent.putExtra("title", title); intent.putExtra("text", text); intent.putExtra("icon", "💬"); intent.putExtra("color", colorHex)
+    private val prefs by lazy { IslandSettingsStore.prefs(this) }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        val notification = sbn.notification ?: return
+        val extras = notification.extras ?: return
+
+        val title = extras.getString(Notification.EXTRA_TITLE)?.toString()
+            ?: extras.getString("android.title")?.toString()
+            ?: return
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            ?: extras.getCharSequence("android.text")?.toString()
+            ?: return
+
+        val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
+            extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
+
+        if (!isMedia) {
+            if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing) return
+        }
+
+        val appLabel = runCatching {
+            val info = packageManager.getApplicationInfo(sbn.packageName, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault(sbn.packageName)
+
+        NotificationLog.append(
+            prefs,
+            LoggedNotification(
+                packageName = sbn.packageName,
+                appLabel = appLabel,
+                title = title,
+                text = text,
+                timestamp = System.currentTimeMillis(),
+                isMedia = isMedia
+            )
+        )
+
+        val intent = Intent("com.novaisland.pro.EVENT").apply {
+            putExtra("type", if (isMedia) "MUSIC" else "MSG")
+            putExtra("title", title)
+            putExtra("text", text)
+            putExtra("icon", if (isMedia) "🎵" else "💬")
+            putExtra("color", if (isMedia) "#00E676" else colorFor(sbn.packageName))
+            putExtra("appLabel", appLabel)
+            putExtra("appIcon", appIcon(sbn.packageName))
+            notification.contentIntent?.let { putExtra("contentIntent", it) }
         }
         sendBroadcast(intent)
     }
+
+    /** Brand colour of the posting app, used for the island accents. */
+    private fun colorFor(pkg: String): String = when {
+        pkg.contains("whatsapp") -> "#25D366"
+        pkg.contains("facebook") || pkg.contains("messenger") -> "#1877F2"
+        pkg.contains("instagram") -> "#E1306C"
+        pkg.contains("telegram") -> "#0088CC"
+        pkg.contains("snapchat") -> "#FFFC00"
+        pkg.contains("youtube") -> "#FF0000"
+        pkg.contains("gmail") || pkg.contains("gm") -> "#EA4335"
+        pkg.contains("twitter") || pkg.endsWith(".x") -> "#1DA1F2"
+        pkg.contains("tiktok") -> "#00F2FE"
+        else -> "#FFFFFF"
+    }
+
+    private fun appIcon(pkg: String): Bitmap? = runCatching {
+        val drawable = packageManager.getApplicationIcon(pkg)
+        val size = (resources.displayMetrics.density * 48).toInt().coerceAtLeast(48)
+        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        bitmap
+    }.getOrNull()
 }
