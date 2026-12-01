@@ -14,6 +14,7 @@ import android.service.notification.StatusBarNotification
 import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LoggedNotification
+import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.NotificationLog
 
 /**
@@ -82,6 +83,8 @@ class NovaNotificationListener : NotificationListenerService() {
                 isMedia = isMedia
             )
         )
+
+        if (isMedia) runCatching { MediaSessionBridge.refresh(this) }
 
         if (!AppFilter.allows(prefs, sbn.packageName)) return
 

@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.animation.AnimatedVisibility
@@ -55,6 +56,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,10 +77,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,11 +103,14 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.MediaSessionBridge
+import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.NovaTheme
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 
 class MyLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
@@ -267,7 +278,7 @@ fun NovaIslandContent(
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     val targetWidth = if (expanded) expandedWidth else compactWidth
-    val targetHeight = if (expanded) 156.dp else compactHeight
+    val targetHeight = if (expanded) 170.dp else compactHeight
     val targetRadius = if (expanded) 40.dp else minOf(compactHeight / 2, settings.cornerDp.dp)
 
     val animatedWidth by animateDpAsState(targetWidth, spring(dampingRatio = 0.78f, stiffness = 420f), label = "width")
@@ -276,6 +287,15 @@ fun NovaIslandContent(
     val visible by animateFloatAsState(1f, tween(200), label = "alpha")
 
     // Three pulses on arrival, then the ring fades out: noticeable but discreet.
+    val view = LocalView.current
+    LaunchedEffect(mode) {
+        when (mode) {
+            IslandMode.EVENT_EXPANDED -> view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            IslandMode.EVENT_COMPACT, IslandMode.GLOW -> view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            else -> Unit
+        }
+    }
+
     val glow = remember { Animatable(0f) }
     LaunchedEffect(mode, event.title) {
         if (mode == IslandMode.GLOW && settings.glowEnabled) {
@@ -318,13 +338,23 @@ fun NovaIslandContent(
                     shape = RoundedCornerShape(cornerRadius)
                 )
                 .pointerInput(mode, settings) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        when {
-                            dragAmount.y < -12f && settings.swipeUpToDismiss -> onDismiss()
-                            dragAmount.y > 12f && settings.swipeDownToExpand && mode == IslandMode.EVENT_COMPACT -> onExpand()
-                            dragAmount.x < -18f || dragAmount.x > 18f -> onNextActivity()
+                    var dragY = 0f
+                    var dragX = 0f
+                    detectDragGestures(
+                        onDragStart = { dragY = 0f; dragX = 0f },
+                        onDragEnd = {
+                            when {
+                                dragY <= -32f && settings.swipeUpToDismiss -> onDismiss()
+                                dragY >= 32f && settings.swipeDownToExpand -> onExpand()
+                                abs(dragX) >= 32f -> onNextActivity()
+                            }
+                            dragY = 0f
+                            dragX = 0f
                         }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        dragY += dragAmount.y
+                        dragX += dragAmount.x
                     }
                 }
                 .combinedClickable(
@@ -393,6 +423,16 @@ private fun CapsuleBody(
     onOpenApp: () -> Unit,
     onReply: () -> Unit
 ) {
+    val media = MediaSessionBridge.snapshot
+    val isMedia = event.type == "MUSIC" && media != null
+    val headerTitle = if (isMedia) media!!.title else title
+    val headerSubtitle = when {
+        isMedia -> media!!.artist.ifBlank { media.packageName }
+        event.progress != null -> "Téléchargement — ${event.progress}%"
+        event.timerEnd != null -> formatRemaining(remaining ?: 0L)
+        else -> event.appLabel
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
             // Idle / glow: only the app icon, no text.
             AnimatedVisibility(
@@ -479,7 +519,7 @@ private fun CapsuleBody(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = title,
+                                text = headerTitle,
                                 color = Color.White,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -488,15 +528,11 @@ private fun CapsuleBody(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = when {
-                                    event.type == "MUSIC" -> "Lecture en cours"
-                                    event.progress != null -> "Téléchargement — ${event.progress}%"
-                                    event.timerEnd != null -> "Minuteur — ${formatRemaining(remaining ?: 0L)}"
-                                    else -> event.appLabel
-                                },
+                                text = headerSubtitle,
                                 color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 11.sp,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Box(
@@ -554,16 +590,20 @@ private fun CapsuleBody(
                             }
                         }
                         event.type == "MUSIC" -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AudioVisualizer(color = event.color, barHeight = 18.dp, barWidth = 3.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    text = body,
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 12.5.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            if (media != null) {
+                                MediaExpanded(media, accent)
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    AudioVisualizer(color = event.color, barHeight = 18.dp, barWidth = 3.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = body,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontSize = 12.5.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                         else -> Text(
@@ -658,6 +698,94 @@ private fun CapsuleBody(
                     }
                 }
             }    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MediaIconButton(icon: ImageVector, size: Dp, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.52f))
+    }
+}
+
+/** Album art, live progress and transport controls driven by the real MediaSession. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MediaExpanded(media: MediaSnapshot, accent: Color) {
+    var tick by remember { mutableStateOf(0L) }
+    LaunchedEffect(media.title, media.playing) {
+        while (true) {
+            tick = System.currentTimeMillis()
+            delay(500)
+        }
+    }
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val art = media.albumArt
+        if (art != null) {
+            Image(
+                bitmap = art.asImageBitmap(),
+                contentDescription = null,
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+            )
+        } else {
+            Box(
+                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
+                    .background(accent.copy(alpha = 0.20f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Rounded.MusicNote, null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            val played = formatRemaining(media.currentPosition())
+            val total = formatRemaining(media.durationMs)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(media.progressFraction())
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+            }
+            Spacer(Modifier.height(3.dp))
+            Text(
+                "$played / $total",
+                color = Color.White.copy(alpha = 0.5f),
+                fontSize = 10.sp
+            )
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MediaIconButton(Icons.Rounded.SkipPrevious, 34.dp) { MediaSessionBridge.previous() }
+        MediaIconButton(
+            if (media.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            42.dp
+        ) { MediaSessionBridge.togglePlayPause() }
+        MediaIconButton(Icons.Rounded.SkipNext, 34.dp) { MediaSessionBridge.next() }
+    }
 }
 
 class NovaIslandService : AccessibilityService() {
