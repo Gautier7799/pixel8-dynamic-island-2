@@ -280,6 +280,9 @@ fun NovaIslandContent(
     onOpenApp: () -> Unit,
     onOpenSettings: () -> Unit,
     onNextActivity: () -> Unit = {},
+    onSwipeLeft: () -> Unit = {},
+    onSwipeRight: () -> Unit = {},
+    onCollapse: () -> Unit = {},
     onReply: () -> Unit = {},
     activityCount: Int = 1,
     suggestions: List<Pair<String, String>> = emptyList(),
@@ -388,8 +391,11 @@ fun NovaIslandContent(
                         onDragStart = { dragY = 0f; dragX = 0f; startExpand = expand.value },
                         onDragEnd = {
                             when {
+                                // Swipe up collapses an open card, or dismisses a closed one.
+                                dragY <= -48f && expand.value > 0.5f -> onCollapse()
                                 dragY <= -48f && settings.swipeUpToDismiss -> onDismiss()
-                                abs(dragX) >= 48f -> onNextActivity()
+                                dragX <= -48f -> onSwipeLeft()
+                                dragX >= 48f -> onSwipeRight()
                                 expand.value > 0.45f -> onExpand()
                             }
                             dragY = 0f
@@ -1158,6 +1164,15 @@ class NovaIslandService : AccessibilityService() {
         }
     }
 
+    private fun previousActivity() {
+        if (eventsState.value.size < 2) return
+        currentIndexState.value =
+            (currentIndexState.value - 1 + eventsState.value.size) % eventsState.value.size
+        islandModeState.value = IslandMode.EVENT_COMPACT
+        handler.removeCallbacks(collapseRunnable)
+        handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
+    }
+
     private fun nextActivity() {
         if (eventsState.value.size < 2) return
         currentIndexState.value = (currentIndexState.value + 1) % eventsState.value.size
@@ -1369,6 +1384,31 @@ class NovaIslandService : AccessibilityService() {
                         context.startActivity(intent)
                     },
                     onNextActivity = { nextActivity() },
+                    onCollapse = {
+                        islandModeState.value = IslandMode.EVENT_COMPACT
+                        handler.removeCallbacks(collapseRunnable)
+                        handler.postDelayed(collapseRunnable, currentSettings.collapseSeconds * 1000L)
+                    },
+                    onSwipeLeft = {
+                        if (eventsState.value.size > 1) {
+                            nextActivity()
+                        } else {
+                            islandModeState.value = IslandMode.IDLE
+                            handler.removeCallbacks(collapseRunnable)
+                        }
+                    },
+                    onSwipeRight = {
+                        if (eventsState.value.size > 1) {
+                            previousActivity()
+                        } else if (eventsState.value.isNotEmpty()) {
+                            islandModeState.value = IslandMode.EVENT_COMPACT
+                            handler.removeCallbacks(collapseRunnable)
+                            handler.postDelayed(
+                                collapseRunnable,
+                                currentSettings.collapseSeconds * 1000L
+                            )
+                        }
+                    },
                     activityCount = eventsState.value.size,
                     suggestions = suggestionsState.value,
                     onOpenPackage = { pkg -> openPackage(context, pkg) },
