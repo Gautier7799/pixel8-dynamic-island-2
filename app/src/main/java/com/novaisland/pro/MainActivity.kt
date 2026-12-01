@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -92,6 +93,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
@@ -157,7 +159,7 @@ private fun appIconBitmap(context: Context): Bitmap {
     return bitmap
 }
 
-enum class SubScreen { NONE, APPEARANCE, BEHAVIORS, HISTORY, ABOUT }
+enum class SubScreen { NONE, APPEARANCE, BEHAVIORS, HISTORY, APPS, ABOUT }
 
 @Composable
 fun MainScreen(
@@ -241,6 +243,9 @@ fun MainScreen(
                 }
                 SubScreen.HISTORY -> SubHeader("Historique", { subScreen = SubScreen.NONE }) {
                     HistoryScreen(prefs)
+                }
+                SubScreen.APPS -> SubHeader("Applications", { subScreen = SubScreen.NONE }) {
+                    AppsScreen(prefs)
                 }
                 SubScreen.ABOUT -> SubHeader("À propos", { subScreen = SubScreen.NONE }) {
                     AboutScreen()
@@ -670,6 +675,13 @@ fun SettingsScreen(
         SettingRow(Icons.Rounded.Notifications, "Historique des notifications", "Conservé localement, jamais envoyé") {
             onOpen(SubScreen.HISTORY)
         }
+        SettingRow(
+            Icons.Rounded.Apps,
+            "Applications autorisées",
+            "Choisissez ce qui a le droit d'apparaître dans la capsule"
+        ) {
+            onOpen(SubScreen.APPS)
+        }
 
         Spacer(Modifier.height(18.dp))
         SectionLabel("Comportement")
@@ -803,6 +815,75 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+    }
+}
+
+
+@Composable
+fun AppsScreen(prefs: SharedPreferences) {
+    var allowAll by remember { mutableStateOf(AppFilter.allowsAll(prefs)) }
+    var allowed by remember { mutableStateOf(AppFilter.allowed(prefs)) }
+    val apps = remember {
+        NotificationLog.read(prefs)
+            .map { it.packageName to it.appLabel }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase(Locale.getDefault()) }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        shape = RoundedCornerShape(24.dp)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            ToggleRow(
+                "Toutes les applications",
+                "Chaque notification peut apparaître dans la capsule",
+                allowAll
+            ) {
+                allowAll = it
+                AppFilter.setAllowsAll(prefs, it)
+            }
+            if (!allowAll) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                Text(
+                    "Applications détectées",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                if (apps.isEmpty()) {
+                    Text(
+                        "Aucune notification reçue pour l'instant. Revenez après en avoir reçu une.",
+                        fontSize = 12.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    apps.forEach { (pkg, label) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(label, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, maxLines = 1)
+                                Text(
+                                    pkg,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                            Switch(
+                                checked = allowed.contains(pkg),
+                                onCheckedChange = { checked ->
+                                    AppFilter.setAllowed(prefs, pkg, checked)
+                                    allowed = AppFilter.allowed(prefs)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

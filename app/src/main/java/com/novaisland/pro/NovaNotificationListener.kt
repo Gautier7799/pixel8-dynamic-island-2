@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LoggedNotification
 import com.novaisland.pro.data.NotificationLog
@@ -31,8 +32,9 @@ class NovaNotificationListener : NotificationListenerService() {
 
         val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
+        val isCall = notification.category == Notification.CATEGORY_CALL
 
-        if (!isMedia) {
+        if (!isMedia && !isCall) {
             if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing) return
         }
 
@@ -53,15 +55,37 @@ class NovaNotificationListener : NotificationListenerService() {
             )
         )
 
+        if (!AppFilter.allows(prefs, sbn.packageName)) return
+
+        val actions = notification.actions?.take(2)?.mapNotNull { action ->
+            val title = action.title?.toString() ?: return@mapNotNull null
+            val pending = action.actionIntent ?: return@mapNotNull null
+            title to pending
+        } ?: emptyList()
+
         val intent = Intent("com.novaisland.pro.EVENT").apply {
-            putExtra("type", if (isMedia) "MUSIC" else "MSG")
+            putExtra("type", when {
+                isCall -> "CALL"
+                isMedia -> "MUSIC"
+                else -> "MSG"
+            })
             putExtra("title", title)
             putExtra("text", text)
-            putExtra("icon", if (isMedia) "🎵" else "💬")
-            putExtra("color", if (isMedia) "#00E676" else colorFor(sbn.packageName))
+            putExtra("icon", when {
+                isCall -> "📞"
+                isMedia -> "🎵"
+                else -> "💬"
+            })
+            putExtra("color", when {
+                isCall -> "#34C759"
+                isMedia -> "#00E676"
+                else -> colorFor(sbn.packageName)
+            })
             putExtra("appLabel", appLabel)
             putExtra("appIcon", appIcon(sbn.packageName))
             notification.contentIntent?.let { putExtra("contentIntent", it) }
+            putStringArrayListExtra("actionTitles", ArrayList(actions.map { it.first }))
+            putParcelableArrayListExtra("actionIntents", ArrayList(actions.map { it.second }))
         }
         sendBroadcast(intent)
     }

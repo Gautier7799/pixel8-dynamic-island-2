@@ -17,7 +17,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibility as IslandAnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -125,7 +126,9 @@ data class IslandEvent(
     val appLabel: String = "Notification",
     val appIcon: Bitmap? = null,
     val progress: Int? = null,
-    val timerEnd: Long? = null
+    val timerEnd: Long? = null,
+    val actions: List<IslandAction> = emptyList(),
+    val isCall: Boolean = false
 ) {
     val color: Color
         get() = try {
@@ -134,6 +137,8 @@ data class IslandEvent(
             Color.White
         }
 }
+
+data class IslandAction(val title: String, val intent: PendingIntent)
 
 private val ClockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
@@ -328,7 +333,7 @@ fun NovaIslandContent(
                 )
         ) {
             // Idle / glow: only the app icon, no text.
-            AnimatedVisibility(
+            IslandAnimatedVisibility(
                 visible = mode == IslandMode.IDLE || mode == IslandMode.GLOW,
                 modifier = Modifier.align(Alignment.Center),
                 enter = fadeIn(tween(160)),
@@ -344,7 +349,7 @@ fun NovaIslandContent(
             }
 
             // Compact: leading slot (icon + title) and trailing slot (value), iOS split style.
-            AnimatedVisibility(
+            IslandAnimatedVisibility(
                 visible = mode == IslandMode.EVENT_COMPACT,
                 modifier = Modifier.align(Alignment.Center),
                 enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.94f),
@@ -400,7 +405,7 @@ fun NovaIslandContent(
             }
 
             // Expanded card
-            AnimatedVisibility(
+            IslandAnimatedVisibility(
                 visible = expanded,
                 modifier = Modifier.fillMaxSize(),
                 enter = fadeIn(tween(240, delayMillis = 90)) + scaleIn(tween(240, delayMillis = 90), initialScale = 0.96f),
@@ -512,23 +517,51 @@ fun NovaIslandContent(
                     Spacer(Modifier.weight(1f))
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(accent.copy(alpha = 0.18f))
-                                .combinedClickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = onOpenApp
-                                )
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(13.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Ouvrir", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        if (event.actions.isNotEmpty()) {
+                            event.actions.take(2).forEach { action ->
+                                Box(
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(accent.copy(alpha = 0.18f))
+                                        .combinedClickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { runCatching { action.intent.send() } }
+                                        )
+                                        .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        action.title,
+                                        color = accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(accent.copy(alpha = 0.18f))
+                                    .combinedClickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = onOpenApp
+                                    )
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Ouvrir", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                         Spacer(Modifier.weight(1f))
@@ -649,6 +682,15 @@ class NovaIslandService : AccessibilityService() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra<Bitmap>("appIcon")
                     }
+                    val actionTitles = intent.getStringArrayListExtra("actionTitles") ?: arrayListOf()
+                    val actionIntents = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableArrayListExtra("actionIntents", PendingIntent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableArrayListExtra<PendingIntent>("actionIntents")
+                    }
+                    val actions = actionTitles.zip(actionIntents ?: arrayListOf())
+                        .map { IslandAction(it.first, it.second) }
                     val progress = intent.getIntExtra("progress", -1).takeIf { it >= 0 }
                     val timerSeconds = intent.getIntExtra("timerSeconds", -1)
                         .takeIf { it > 0 }
@@ -664,7 +706,9 @@ class NovaIslandService : AccessibilityService() {
                             appLabel = intent.getStringExtra("appLabel") ?: "Notification",
                             appIcon = icon,
                             progress = progress,
-                            timerEnd = timerSeconds?.let { System.currentTimeMillis() + it * 1000L }
+                            timerEnd = timerSeconds?.let { System.currentTimeMillis() + it * 1000L },
+                            actions = actions,
+                            isCall = intent.getStringExtra("type") == "CALL" || intent.getBooleanExtra("isCall", false)
                         )
                     )
                 }
@@ -683,6 +727,7 @@ class NovaIslandService : AccessibilityService() {
         currentIndexState.value = eventsState.value.lastIndex
         val settings = settingsState.value
         islandModeState.value = when {
+            event.isCall -> IslandMode.EVENT_EXPANDED
             settings.discreteMode -> IslandMode.GLOW
             settings.autoExpand -> IslandMode.EVENT_EXPANDED
             else -> IslandMode.EVENT_COMPACT
