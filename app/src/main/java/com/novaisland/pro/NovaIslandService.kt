@@ -932,7 +932,7 @@ class NovaIslandService : AccessibilityService() {
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
                     handler.removeCallbacks(glowRunnable)
-                    LockScreenBridge.clear(this)
+                    LockScreenBridge.clear(this@NovaIslandService)
                 }
             }
         }
