@@ -17,7 +17,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
-import androidx.compose.animation.AnimatedVisibility as IslandAnimatedVisibility
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -332,8 +332,61 @@ fun NovaIslandContent(
                     onLongClick = onOpenSettings
                 )
         ) {
+            CapsuleBody(
+                mode = mode,
+                event = event,
+                settings = settings,
+                accent = accent,
+                compactHeight = compactHeight,
+                title = title,
+                body = body,
+                remaining = remaining,
+                expanded = expanded,
+                onDismiss = onDismiss,
+                onOpenApp = onOpenApp
+            )
+
+        }
+
+        // Second activity, the detached minimal dot iOS shows next to the island.
+        if (secondary != null && settings.showSecondActivity && !expanded) {
+            Box(
+                modifier = Modifier
+                    .size(compactHeight)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onNextActivity
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                IslandAppIcon(secondary, size = compactHeight - 12.dp, radius = 12.dp)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CapsuleBody(
+    mode: IslandMode,
+    event: IslandEvent,
+    settings: IslandSettings,
+    accent: Color,
+    compactHeight: Dp,
+    title: String,
+    body: String,
+    remaining: Long?,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onOpenApp: () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
             // Idle / glow: only the app icon, no text.
-            IslandAnimatedVisibility(
+            AnimatedVisibility(
                 visible = mode == IslandMode.IDLE || mode == IslandMode.GLOW,
                 modifier = Modifier.align(Alignment.Center),
                 enter = fadeIn(tween(160)),
@@ -349,7 +402,7 @@ fun NovaIslandContent(
             }
 
             // Compact: leading slot (icon + title) and trailing slot (value), iOS split style.
-            IslandAnimatedVisibility(
+            AnimatedVisibility(
                 visible = mode == IslandMode.EVENT_COMPACT,
                 modifier = Modifier.align(Alignment.Center),
                 enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.94f),
@@ -405,7 +458,7 @@ fun NovaIslandContent(
             }
 
             // Expanded card
-            IslandAnimatedVisibility(
+            AnimatedVisibility(
                 visible = expanded,
                 modifier = Modifier.fillMaxSize(),
                 enter = fadeIn(tween(240, delayMillis = 90)) + scaleIn(tween(240, delayMillis = 90), initialScale = 0.96f),
@@ -572,28 +625,7 @@ fun NovaIslandContent(
                         )
                     }
                 }
-            }
-        }
-
-        // Second activity, the detached minimal dot iOS shows next to the island.
-        if (secondary != null && settings.showSecondActivity && !expanded) {
-            Box(
-                modifier = Modifier
-                    .size(compactHeight)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                    .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onNextActivity
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                IslandAppIcon(secondary, size = compactHeight - 12.dp, radius = 12.dp)
-            }
-        }
-    }
+            }    }
 }
 
 class NovaIslandService : AccessibilityService() {
