@@ -802,6 +802,21 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                 onSettingsChanged(settings.copy(glowIntensity = it / 100f))
             }
             ToggleRow(
+                "Appui = ouvrir l'application",
+                "Sinon l'appui déplie la carte",
+                settings.tapOpensApp
+            ) { onSettingsChanged(settings.copy(tapOpensApp = it)) }
+            ToggleRow(
+                "Répondre depuis l'île",
+                "Champ de réponse directe quand l'application le permet",
+                settings.enableReply
+            ) { onSettingsChanged(settings.copy(enableReply = it)) }
+            ToggleRow(
+                "Rejeter annule la notification",
+                "Balayer l'île efface aussi la notification système",
+                settings.dismissCancelsNotification
+            ) { onSettingsChanged(settings.copy(dismissCancelsNotification = it)) }
+            ToggleRow(
                 "Deuxième activité",
                 "Pastille détachée quand deux activités sont actives",
                 settings.showSecondActivity

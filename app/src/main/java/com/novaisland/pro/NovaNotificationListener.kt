@@ -1,7 +1,12 @@
 package com.novaisland.pro
 
 import android.app.Notification
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.service.notification.NotificationListenerService
@@ -18,6 +23,29 @@ import com.novaisland.pro.data.NotificationLog
 class NovaNotificationListener : NotificationListenerService() {
 
     private val prefs by lazy { IslandSettingsStore.prefs(this) }
+
+    /** The capsule asks for the system notification to be dismissed as well. */
+    private val cancelReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val key = intent?.getStringExtra("key") ?: return
+            runCatching { cancelNotification(key) }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter("com.novaisland.pro.CANCEL_NOTIFICATION")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(cancelReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(cancelReceiver, filter)
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(cancelReceiver) }
+        super.onDestroy()
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val notification = sbn.notification ?: return
@@ -63,6 +91,8 @@ class NovaNotificationListener : NotificationListenerService() {
             title to pending
         } ?: emptyList()
 
+        val replyAction = notification.actions?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
+
         val intent = Intent("com.novaisland.pro.EVENT").apply {
             putExtra("type", when {
                 isCall -> "CALL"
@@ -86,6 +116,13 @@ class NovaNotificationListener : NotificationListenerService() {
             notification.contentIntent?.let { putExtra("contentIntent", it) }
             putStringArrayListExtra("actionTitles", ArrayList(actions.map { it.first }))
             putParcelableArrayListExtra("actionIntents", ArrayList(actions.map { it.second }))
+            putExtra("notificationKey", sbn.key)
+            putExtra("packageName", sbn.packageName)
+            replyAction?.let { reply ->
+                putExtra("replyActionIntent", reply.actionIntent)
+                putParcelableArrayExtra("replyInputs", reply.remoteInputs)
+                putExtra("replyResultKey", reply.remoteInputs?.firstOrNull()?.resultKey)
+            }
         }
         sendBroadcast(intent)
     }

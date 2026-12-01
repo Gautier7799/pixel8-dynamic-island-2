@@ -2,6 +2,7 @@ package com.novaisland.pro
 
 import android.accessibilityservice.AccessibilityService
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -128,7 +129,12 @@ data class IslandEvent(
     val progress: Int? = null,
     val timerEnd: Long? = null,
     val actions: List<IslandAction> = emptyList(),
-    val isCall: Boolean = false
+    val isCall: Boolean = false,
+    val notificationKey: String? = null,
+    val packageName: String? = null,
+    val replyAction: PendingIntent? = null,
+    val replyInputs: Array<RemoteInput>? = null,
+    val replyResultKey: String? = null
 ) {
     val color: Color
         get() = try {
@@ -248,7 +254,8 @@ fun NovaIslandContent(
     onExpand: () -> Unit,
     onOpenApp: () -> Unit,
     onOpenSettings: () -> Unit,
-    onNextActivity: () -> Unit = {}
+    onNextActivity: () -> Unit = {},
+    onReply: () -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -343,7 +350,8 @@ fun NovaIslandContent(
                 remaining = remaining,
                 expanded = expanded,
                 onDismiss = onDismiss,
-                onOpenApp = onOpenApp
+                onOpenApp = onOpenApp,
+                onReply = onReply
             )
 
         }
@@ -382,7 +390,8 @@ private fun CapsuleBody(
     remaining: Long?,
     expanded: Boolean,
     onDismiss: () -> Unit,
-    onOpenApp: () -> Unit
+    onOpenApp: () -> Unit,
+    onReply: () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
             // Idle / glow: only the app icon, no text.
@@ -570,6 +579,29 @@ private fun CapsuleBody(
                     Spacer(Modifier.weight(1f))
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (settings.enableReply && event.replyInputs != null) {
+                            Box(
+                                modifier = Modifier
+                                    .height(32.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(accent.copy(alpha = 0.18f))
+                                    .combinedClickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = onReply
+                                    )
+                                    .padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "Répondre",
+                                    color = accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
                         if (event.actions.isNotEmpty()) {
                             event.actions.take(2).forEach { action ->
                                 Box(
@@ -723,6 +755,18 @@ class NovaIslandService : AccessibilityService() {
                     }
                     val actions = actionTitles.zip(actionIntents ?: arrayListOf())
                         .map { IslandAction(it.first, it.second) }
+                    val replyActionIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra("replyActionIntent", PendingIntent::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra<PendingIntent>("replyActionIntent")
+                    }
+                    val replyInputs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableArrayExtra("replyInputs", RemoteInput::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableArrayExtra("replyInputs") as? Array<RemoteInput>
+                    }
                     val progress = intent.getIntExtra("progress", -1).takeIf { it >= 0 }
                     val timerSeconds = intent.getIntExtra("timerSeconds", -1)
                         .takeIf { it > 0 }
@@ -740,7 +784,12 @@ class NovaIslandService : AccessibilityService() {
                             progress = progress,
                             timerEnd = timerSeconds?.let { System.currentTimeMillis() + it * 1000L },
                             actions = actions,
-                            isCall = intent.getStringExtra("type") == "CALL" || intent.getBooleanExtra("isCall", false)
+                            isCall = intent.getStringExtra("type") == "CALL" || intent.getBooleanExtra("isCall", false),
+                            notificationKey = intent.getStringExtra("notificationKey"),
+                            packageName = intent.getStringExtra("packageName"),
+                            replyAction = replyActionIntent,
+                            replyInputs = replyInputs,
+                            replyResultKey = intent.getStringExtra("replyResultKey")
                         )
                     )
                 }
@@ -776,6 +825,35 @@ class NovaIslandService : AccessibilityService() {
             handler.removeCallbacks(tickRunnable)
             handler.post(tickRunnable)
         }
+    }
+
+    /** Opens the app that posted the notification, falling back to its launch intent. */
+    private fun openOwnerApp(context: Context, event: IslandEvent) {
+        val sent = runCatching { event.pendingIntent?.send() }.isSuccess && event.pendingIntent != null
+        if (!sent) {
+            val pkg = event.packageName ?: return
+            runCatching {
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                    ?: packageManager.getLeanbackLaunchIntentForPackage(pkg)
+                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+            }
+        }
+    }
+
+    /** Swiping the island away can also clear the notification it represents. */
+    private fun dismissCurrent(context: Context, settings: IslandSettings) {
+        val event = currentEvent
+        if (settings.dismissCancelsNotification && event.notificationKey != null) {
+            context.sendBroadcast(
+                Intent("com.novaisland.pro.CANCEL_NOTIFICATION")
+                    .setPackage(packageName)
+                    .putExtra("key", event.notificationKey)
+            )
+        }
+        islandModeState.value = IslandMode.IDLE
+        handler.removeCallbacks(collapseRunnable)
+        handler.removeCallbacks(glowRunnable)
     }
 
     private fun nextActivity() {
@@ -898,9 +976,7 @@ class NovaIslandService : AccessibilityService() {
                     cutoutDp = cutoutDpState.value,
                     secondary = secondaryEvent,
                     onDismiss = {
-                        islandModeState.value = IslandMode.IDLE
-                        handler.removeCallbacks(collapseRunnable)
-                        handler.removeCallbacks(glowRunnable)
+                        dismissCurrent(context, currentSettings)
                     },
                     onExpand = {
                         if (currentEvent.title.isBlank()) {
@@ -919,7 +995,7 @@ class NovaIslandService : AccessibilityService() {
                         handler.postDelayed(collapseRunnable, currentSettings.collapseSeconds * 1000L)
                     },
                     onOpenApp = {
-                        runCatching { currentEvent.pendingIntent?.send() }
+                        openOwnerApp(context, currentEvent)
                         islandModeState.value = IslandMode.IDLE
                         handler.removeCallbacks(collapseRunnable)
                     },
@@ -931,7 +1007,16 @@ class NovaIslandService : AccessibilityService() {
                         }
                         context.startActivity(intent)
                     },
-                    onNextActivity = { nextActivity() }
+                    onNextActivity = { nextActivity() },
+                    onReply = {
+                        val event = currentEvent
+                        val actionIntent = event.replyAction
+                        val inputs = event.replyInputs
+                        val key = event.replyResultKey
+                        if (actionIntent != null && inputs != null && key != null) {
+                            context.startActivity(replyIntent(context, actionIntent, inputs, key, event.appLabel))
+                        }
+                    }
                 )
             }
         }

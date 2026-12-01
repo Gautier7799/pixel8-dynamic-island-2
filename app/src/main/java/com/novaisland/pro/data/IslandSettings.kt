@@ -27,7 +27,10 @@ data class IslandSettings(
     val glowEnabled: Boolean = true,
     val glowIntensity: Float = 0.65f,
     val discreteMode: Boolean = false,
-    val showSecondActivity: Boolean = true
+    val showSecondActivity: Boolean = true,
+    val tapOpensApp: Boolean = true,
+    val enableReply: Boolean = true,
+    val dismissCancelsNotification: Boolean = false
 ) {
     companion object {
         const val FILE = "nova_prefs"
@@ -51,6 +54,9 @@ data class IslandSettings(
         const val KEY_GLOW_INTENSITY = "glow_intensity"
         const val KEY_DISCRETE = "discrete_mode"
         const val KEY_SECOND_ACTIVITY = "show_second_activity"
+        const val KEY_TAP_OPENS_APP = "tap_opens_app"
+        const val KEY_ENABLE_REPLY = "enable_reply"
+        const val KEY_DISMISS_CANCELS = "dismiss_cancels"
     }
 }
 
@@ -95,7 +101,10 @@ object IslandSettingsStore {
         glowEnabled = prefs.getBoolean(IslandSettings.KEY_GLOW_ENABLED, true),
         glowIntensity = prefs.getFloat(IslandSettings.KEY_GLOW_INTENSITY, 0.65f),
         discreteMode = prefs.getBoolean(IslandSettings.KEY_DISCRETE, false),
-        showSecondActivity = prefs.getBoolean(IslandSettings.KEY_SECOND_ACTIVITY, true)
+        showSecondActivity = prefs.getBoolean(IslandSettings.KEY_SECOND_ACTIVITY, true),
+        tapOpensApp = prefs.getBoolean(IslandSettings.KEY_TAP_OPENS_APP, true),
+        enableReply = prefs.getBoolean(IslandSettings.KEY_ENABLE_REPLY, true),
+        dismissCancelsNotification = prefs.getBoolean(IslandSettings.KEY_DISMISS_CANCELS, false)
     )
 
     fun save(prefs: SharedPreferences, settings: IslandSettings) = prefs.edit {
@@ -118,5 +127,8 @@ object IslandSettingsStore {
         putFloat(IslandSettings.KEY_GLOW_INTENSITY, settings.glowIntensity)
         putBoolean(IslandSettings.KEY_DISCRETE, settings.discreteMode)
         putBoolean(IslandSettings.KEY_SECOND_ACTIVITY, settings.showSecondActivity)
+        putBoolean(IslandSettings.KEY_TAP_OPENS_APP, settings.tapOpensApp)
+        putBoolean(IslandSettings.KEY_ENABLE_REPLY, settings.enableReply)
+        putBoolean(IslandSettings.KEY_DISMISS_CANCELS, settings.dismissCancelsNotification)
     }
 }
