@@ -306,14 +306,25 @@ fun NovaIslandContent(
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
+    // Respect the system "remove animations" accessibility setting.
+    val animationsEnabled = remember {
+        android.provider.Settings.Global.getFloat(
+            LocalContext.current.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) > 0f
+    }
+
     // 0 = bar, 1 = card. Driven by the drag so the island follows the finger, then springs.
     val expand = remember { Animatable(if (expanded) 1f else 0f) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(expanded) {
-        expand.animateTo(
-            if (expanded) 1f else 0f,
-            spring(dampingRatio = 0.82f, stiffness = 420f)
-        )
+        val target = if (expanded) 1f else 0f
+        if (animationsEnabled) {
+            expand.animateTo(target, spring(dampingRatio = 0.82f, stiffness = 420f))
+        } else {
+            expand.snapTo(target)
+        }
     }
 
     val baseWidth by animateDpAsState(
@@ -332,7 +343,6 @@ fun NovaIslandContent(
     val cornerRadius = barRadius + (40.dp - barRadius) * expand.value
     val visible by animateFloatAsState(1f, tween(200), label = "alpha")
 
-    // Three pulses on arrival, then the ring fades out: noticeable but discreet.
     val view = LocalView.current
     LaunchedEffect(mode) {
         when (mode) {
@@ -343,8 +353,8 @@ fun NovaIslandContent(
     }
 
     val glow = remember { Animatable(0f) }
-    LaunchedEffect(mode, event.title) {
-        if (mode == IslandMode.GLOW && settings.glowEnabled) {
+    LaunchedEffect(mode, event.title, animationsEnabled) {
+        if (mode == IslandMode.GLOW && settings.glowEnabled && animationsEnabled) {
             repeat(3) {
                 glow.animateTo(1f, tween(380))
                 glow.animateTo(0.15f, tween(380))
