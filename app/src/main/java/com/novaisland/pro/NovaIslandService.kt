@@ -1,0 +1,375 @@
+package com.novaisland.pro
+import android.accessibilityservice.AccessibilityService
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.res.Configuration
+import android.graphics.PixelFormat
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+
+class MyLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    private val store = ViewModelStore()
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateRegistryController.savedStateRegistry
+    override val viewModelStore: ViewModelStore get() = store
+    fun onCreate() { savedStateRegistryController.performRestore(null); lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE) }
+    fun onStart() { lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START) }
+    fun onResume() { lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME) }
+    fun onDestroy() { lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY) }
+}
+
+enum class IslandMode { IDLE, EVENT_COMPACT, EVENT_EXPANDED }
+
+data class IslandEvent(
+    val type: String = "MSG", 
+    val title: String = "", 
+    val text: String = "", 
+    val icon: String = "💬", 
+    val colorStr: String = "#FFFFFF",
+    val pendingIntent: PendingIntent? = null
+) {
+    val color: Color get() = try { Color(android.graphics.Color.parseColor(colorStr)) } catch(e:Exception){ Color.White }
+}
+
+@Composable
+fun AudioVisualizer(color: Color) {
+    val transition = rememberInfiniteTransition(label = "audio")
+    val anim1 by transition.animateFloat(initialValue = 0.3f, targetValue = 1f, animationSpec = infiniteRepeatable(animation = tween(300, easing = LinearEasing), repeatMode = RepeatMode.Reverse), label = "a1")
+    val anim2 by transition.animateFloat(initialValue = 0.9f, targetValue = 0.2f, animationSpec = infiniteRepeatable(animation = tween(250, easing = LinearEasing), repeatMode = RepeatMode.Reverse), label = "a2")
+    val anim3 by transition.animateFloat(initialValue = 0.4f, targetValue = 0.9f, animationSpec = infiniteRepeatable(animation = tween(400, easing = LinearEasing), repeatMode = RepeatMode.Reverse), label = "a3")
+
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.height(14.dp)) {
+        Box(modifier = Modifier.width(3.dp).fillMaxHeight(anim1).background(color, CircleShape))
+        Box(modifier = Modifier.width(3.dp).fillMaxHeight(anim2).background(color, CircleShape))
+        Box(modifier = Modifier.width(3.dp).fillMaxHeight(anim3).background(color, CircleShape))
+    }
+}
+
+class NovaIslandService : AccessibilityService() {
+    private lateinit var windowManager: WindowManager
+    private lateinit var composeView: ComposeView
+    private lateinit var params: WindowManager.LayoutParams
+    private lateinit var prefs: SharedPreferences
+    private val lifecycleOwner = MyLifecycleOwner()
+
+    private val islandModeState = mutableStateOf(IslandMode.IDLE)
+    private val currentEventState = mutableStateOf(IslandEvent())
+    private val islandWidthState = mutableStateOf(77.dp)
+    private val islandHeightState = mutableStateOf(28.dp)
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val collapseRunnable = Runnable { 
+        if (islandModeState.value != IslandMode.IDLE) islandModeState.value = IslandMode.IDLE
+    }
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_POWER_CONNECTED) {
+                val batteryStatus = context?.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                val batteryPct = if (level != -1 && scale != -1) (level * 100 / scale.toFloat()).toInt() else 100
+
+                currentEventState.value = IslandEvent("BATTERY", "En charge", "$batteryPct%", "⚡", "#00E676", null)
+                islandModeState.value = IslandMode.EVENT_COMPACT
+                handler.removeCallbacks(collapseRunnable)
+                handler.postDelayed(collapseRunnable, 4000L)
+            }
+        }
+    }
+
+    private val eventReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == "com.novaisland.pro.EVENT") {
+                val type = intent.getStringExtra("type") ?: "MSG"
+                val title = intent.getStringExtra("title") ?: ""
+                val text = intent.getStringExtra("text") ?: ""
+                val icon = intent.getStringExtra("icon") ?: "💬"
+                val color = intent.getStringExtra("color") ?: "#FFFFFF"
+                
+                val pendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra("contentIntent", PendingIntent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra<PendingIntent>("contentIntent")
+                }
+
+                currentEventState.value = IslandEvent(type, title, text, icon, color, pendingIntent)
+                islandModeState.value = IslandMode.EVENT_COMPACT 
+                handler.removeCallbacks(collapseRunnable)
+                handler.postDelayed(collapseRunnable, 4500L)
+            }
+            else if (intent?.action == "com.novaisland.pro.CLEAR") {
+                islandModeState.value = IslandMode.IDLE
+                handler.removeCallbacks(collapseRunnable)
+            }
+        }
+    }
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
+        when (key) {
+            "width" -> islandWidthState.value = sharedPreferences.getInt("width", 77).dp
+            "height" -> islandHeightState.value = sharedPreferences.getInt("height", 28).dp
+            "pos_x" -> { params.x = sharedPreferences.getInt("pos_x", 0); windowManager.updateViewLayout(composeView, params) }
+            "pos_y" -> { params.y = sharedPreferences.getInt("pos_y", 28); windowManager.updateViewLayout(composeView, params) }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        prefs = getSharedPreferences("nova_prefs", Context.MODE_PRIVATE)
+        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+        
+        lifecycleOwner.onCreate()
+        lifecycleOwner.onStart()
+        lifecycleOwner.onResume()
+
+        islandWidthState.value = prefs.getInt("width", 77).dp
+        islandHeightState.value = prefs.getInt("height", 28).dp
+
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        composeView = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(lifecycleOwner)
+            setViewTreeViewModelStoreOwner(lifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+        }
+
+        val filter = IntentFilter().apply { 
+            addAction("com.novaisland.pro.EVENT")
+            addAction("com.novaisland.pro.CLEAR")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(eventReceiver, filter, Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(eventReceiver, filter)
+        }
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED))
+
+        params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or 
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or 
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = prefs.getInt("pos_x", 0)
+            y = prefs.getInt("pos_y", 28)
+        }
+
+        composeView.setContent {
+            val context = LocalContext.current
+            NovaIslandContent(
+                mode = islandModeState.value, 
+                event = currentEventState.value, 
+                baseWidth = islandWidthState.value, 
+                baseHeight = islandHeightState.value,
+                onIdleClick = {
+                    if (currentEventState.value.title.isEmpty() || currentEventState.value.text.isEmpty()) {
+                        currentEventState.value = IslandEvent("MSG", "NOVA System", "Aucune nouvelle notification", "📫", "#FFFFFF", null)
+                    }
+                    islandModeState.value = IslandMode.EVENT_EXPANDED
+                    handler.removeCallbacks(collapseRunnable)
+                    handler.postDelayed(collapseRunnable, 7000L)
+                },
+                onExpandClick = {
+                    if (currentEventState.value.type != "BATTERY") {
+                        islandModeState.value = IslandMode.EVENT_EXPANDED
+                        handler.removeCallbacks(collapseRunnable)
+                        handler.postDelayed(collapseRunnable, 10000L)
+                    }
+                },
+                onOpenAppClick = {
+                    try { 
+                        currentEventState.value.pendingIntent?.send()
+                    } catch (e: Exception) {}
+                    islandModeState.value = IslandMode.IDLE
+                    handler.removeCallbacks(collapseRunnable)
+                },
+                onSettingsClick = {
+                    islandModeState.value = IslandMode.IDLE
+                    handler.removeCallbacks(collapseRunnable)
+                    val intent = Intent(context, MainActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP) }
+                    context.startActivity(intent)
+                }
+            )
+        }
+        windowManager.addView(composeView, params)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        super.onDestroy()
+        unregisterReceiver(eventReceiver)
+        unregisterReceiver(batteryReceiver)
+        prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        lifecycleOwner.onDestroy()
+        if (::composeView.isInitialized) windowManager.removeView(composeView)
+    }
+}
+
+@Composable
+fun NovaIslandContent(
+    mode: IslandMode, 
+    event: IslandEvent, 
+    baseWidth: Dp, 
+    baseHeight: Dp, 
+    onIdleClick: () -> Unit,
+    onExpandClick: () -> Unit, 
+    onOpenAppClick: () -> Unit,
+    onSettingsClick: () -> Unit
+) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    
+    val targetWidth = when {
+        isLandscape -> 0.dp
+        mode == IslandMode.IDLE -> baseWidth
+        mode == IslandMode.EVENT_COMPACT -> if(event.type == "BATTERY") 180.dp else 280.dp
+        mode == IslandMode.EVENT_EXPANDED -> 340.dp
+        else -> baseWidth
+    }
+    val targetHeight = when {
+        isLandscape -> 0.dp
+        mode == IslandMode.IDLE -> baseHeight
+        mode == IslandMode.EVENT_COMPACT -> baseHeight
+        mode == IslandMode.EVENT_EXPANDED -> 160.dp
+        else -> baseHeight
+    }
+    
+    val animatedWidth by animateDpAsState(targetValue = targetWidth, animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f), label = "")
+    val animatedHeight by animateDpAsState(targetValue = targetHeight, animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f), label = "")
+    val cornerRadius by animateDpAsState(targetValue = if (mode == IslandMode.EVENT_EXPANDED) 32.dp else (baseHeight / 2f), label = "")
+    val alpha by animateFloatAsState(targetValue = if (isLandscape) 0f else 1f, animationSpec = tween(300), label = "")
+
+    Box(
+        modifier = Modifier
+            .size(animatedWidth, animatedHeight) 
+            .alpha(alpha)
+            .background(Color.Black, RoundedCornerShape(cornerRadius))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null, 
+                enabled = !isLandscape, 
+                onClick = {
+                    if (mode == IslandMode.IDLE) onIdleClick()
+                    else if (mode == IslandMode.EVENT_COMPACT) onExpandClick()
+                    else if (mode == IslandMode.EVENT_EXPANDED) onOpenAppClick()
+                }
+            )
+    ) {
+        // COMPACT MODE
+        androidx.compose.animation.AnimatedVisibility(
+            visible = mode == IslandMode.EVENT_COMPACT && !isLandscape, 
+            modifier = Modifier.align(Alignment.Center),
+            enter = fadeIn(tween(200)), exit = fadeOut(tween(200))
+        ) {
+            Row(modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Text(event.icon, fontSize = 14.sp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = event.title, color = event.color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                if(event.type == "MUSIC") AudioVisualizer(color = event.color)
+                else if (event.type == "BATTERY") Text(text = event.text, color = event.color, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                else Text(text = event.text, color = Color.LightGray, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+
+        // EXPANDED MODE
+        androidx.compose.animation.AnimatedVisibility(
+            visible = mode == IslandMode.EVENT_EXPANDED && !isLandscape, 
+            modifier = Modifier.fillMaxSize(),
+            enter = fadeIn(tween(300, delayMillis = 150)), exit = fadeOut(tween(150))
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.Top, modifier = Modifier.weight(1f)) {
+                        Text(event.icon, fontSize = 28.sp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(text = event.title, color = event.color, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(text = event.text, color = Color.LightGray, fontSize = 14.sp, maxLines = 2, lineHeight = 18.sp)
+                        }
+                    }
+                    IconButton(onClick = onSettingsClick, modifier = Modifier.size(36.dp).background(Color.DarkGray.copy(alpha = 0.4f), CircleShape)) {
+                        Icon(Icons.Rounded.Settings, contentDescription = "Settings", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+                
+                if(event.type == "MUSIC") {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+                        Icon(Icons.Rounded.PauseCircleFilled, contentDescription = null, tint = event.color, modifier = Modifier.size(52.dp))
+                        Icon(Icons.Rounded.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+                    }
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        Button(onClick = onOpenAppClick, colors = ButtonDefaults.buttonColors(containerColor = event.color)) {
+                            Text("Ouvrir", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
