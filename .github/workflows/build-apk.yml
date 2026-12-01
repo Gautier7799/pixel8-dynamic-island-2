@@ -1,4 +1,4 @@
-name: Build & Publish NOVA ISLAND Pro V3.0 (Ultimate Edition)
+name: Build & Publish NOVA ISLAND Pro V3.1 (Material You)
 
 on:
   push:
@@ -57,7 +57,7 @@ jobs:
       - name: Upload APK to Actions
         uses: actions/upload-artifact@v4
         with:
-          name: NovaIsland-Pro-V3.0.0-Ultimate
+          name: NovaIsland-Pro-V3.1-MaterialYou
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish GitHub Release automatically
@@ -66,19 +66,24 @@ jobs:
         run: |
           VERSION_TAG="v3.0.0-build-${GITHUB_RUN_NUMBER}"
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          APK_NAME="NovaIsland-Pro-V3.0.0-Ultimate.apk"
+          APK_NAME="NovaIsland-Pro-V3.1-MaterialYou.apk"
 
           cp "$APK_PATH" "$APK_NAME"
 
           RELEASE_INTRO=$(cat <<EOF
-          > **NOVA ISLAND Pro V3.0 (Ultimate Edition) 🚀**
+          > **NOVA ISLAND Pro V3.1 (Material You) 🚀**
 
-          ## Quoi de neuf dans V3.0 ?
-          - **Nouvelle interface "Studio" complète** : Contrôle centralisé et Simulation Lab.
-          - **Smart Color Engine** : Couleurs intelligentes pour WhatsApp, Messenger, etc.
-          - **Ouvrir & Interactivité** : Bouton "Ouvrir" fonctionnel.
-          - **Quick Layout Presets** : Changement rapide du style de l'île.
-          - **Smart Permissions** : Diagnostique complet du système.
+          ## Design fidèle à iOS
+          - Forme 126×37 dp au repos, carte 371 dp dépliée, rayon des coins lié à la hauteur.
+          - Animation ressort (0.78 / 420) et fondu retardé entre les états, comme sur iPhone.
+          - Icône réelle de l'application émettrice, typographie resserrée, waveform pour la musique.
+
+          ## Réglages qui fonctionnent enfin
+          - **Apparence** : opacité, Material You, mode privé, icône de l'application.
+          - **Comportement** : dépliage automatique, masquage écran éteint, gestes de balayage, délai de repli.
+          - **Historique** : notifications conservées sur l'appareil, avec liste et effacement.
+          - **Forme** : aperçu en direct piloté par les curseurs et les formats prédéfinis.
+          - **Diagnostic** : état réel de l'optimisation batterie, corrigeable sur place.
 
           ## Installation
           Téléchargez et installez l'APK : **[$APK_NAME](https://github.com/${GITHUB_REPOSITORY}/releases/download/${VERSION_TAG}/${APK_NAME})**
@@ -88,5 +93,5 @@ jobs:
           gh release delete "$VERSION_TAG" --cleanup-tag -y || true
 
           gh release create "$VERSION_TAG" "$APK_NAME" \
-            --title "NOVA ISLAND Pro V3.0 (Ultimate Edition)" \
+            --title "NOVA ISLAND Pro V3.1 (Material You)" \
             --notes "$RELEASE_INTRO"
