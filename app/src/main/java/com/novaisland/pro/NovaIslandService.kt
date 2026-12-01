@@ -307,9 +307,10 @@ fun NovaIslandContent(
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
     // Respect the system "remove animations" accessibility setting.
-    val animationsEnabled = remember {
+    val localContext = LocalContext.current
+    val animationsEnabled = remember(localContext) {
         android.provider.Settings.Global.getFloat(
-            LocalContext.current.contentResolver,
+            localContext.contentResolver,
             android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
             1f
         ) > 0f
