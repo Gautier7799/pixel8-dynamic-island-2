@@ -170,18 +170,23 @@ private fun formatRemaining(millis: Long): String {
 }
 
 /** Compact capsule dimensions per preset; AUTO hugs the camera cutout of the device. */
-private fun capsuleWidth(style: String, cutoutDp: Int): Dp = when (style) {
-    CapsuleStyle.AUTO -> max(cutoutDp + 34, 58).dp
-    CapsuleStyle.COMPACT -> 96.dp
-    CapsuleStyle.LARGE -> 170.dp
-    else -> 126.dp
+private fun capsuleWidth(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
+    // AUTO hugs the punch hole: a thin pill that covers the camera and nothing more.
+    CapsuleStyle.AUTO -> max(cutoutDp + 14, 30).dp
+    CapsuleStyle.COMPACT -> 84.dp
+    CapsuleStyle.IPHONE -> 126.dp
+    CapsuleStyle.LARGE -> 158.dp
+    CapsuleStyle.CUSTOM -> customDp.coerceIn(24, 320).dp
+    else -> max(cutoutDp + 14, 30).dp
 }
 
-private fun capsuleHeight(style: String, cutoutDp: Int): Dp = when (style) {
-    CapsuleStyle.AUTO -> max(cutoutDp + 16, 30).dp
-    CapsuleStyle.COMPACT -> 30.dp
-    CapsuleStyle.LARGE -> 42.dp
-    else -> 37.dp
+private fun capsuleHeight(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
+    CapsuleStyle.AUTO -> max(cutoutDp + 8, 20).dp
+    CapsuleStyle.COMPACT -> 26.dp
+    CapsuleStyle.IPHONE -> 37.dp
+    CapsuleStyle.LARGE -> 40.dp
+    CapsuleStyle.CUSTOM -> customDp.coerceIn(18, 120).dp
+    else -> max(cutoutDp + 8, 20).dp
 }
 
 /** Bars that mimic the iOS waveform shown while audio plays. */
@@ -277,13 +282,30 @@ fun NovaIslandContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxWidth = configuration.screenWidthDp.dp - 24.dp
 
-    val compactWidth = capsuleWidth(settings.capsuleStyle, cutoutDp).coerceAtMost(maxWidth)
-    val compactHeight = capsuleHeight(settings.capsuleStyle, cutoutDp)
+    val tinyWidth = capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
+    val tinyHeight = capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
+    val barWidth = when (settings.capsuleStyle) {
+        CapsuleStyle.LARGE -> 200.dp
+        CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
+        else -> minOf(240.dp, maxWidth)
+    }
+    val barHeight = maxOf(tinyHeight, 30.dp)
+    val compactWidth = tinyWidth
+    val compactHeight = tinyHeight
     val expandedWidth = minOf(371.dp, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
-    val targetWidth = if (expanded) expandedWidth else compactWidth
-    val targetHeight = if (expanded) 170.dp else compactHeight
+    // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
+    val targetWidth = when {
+        expanded -> expandedWidth
+        mode == IslandMode.EVENT_COMPACT -> barWidth
+        else -> compactWidth
+    }
+    val targetHeight = when {
+        expanded -> 170.dp
+        mode == IslandMode.EVENT_COMPACT -> barHeight
+        else -> compactHeight
+    }
     val targetRadius = if (expanded) 40.dp else minOf(compactHeight / 2, settings.cornerDp.dp)
 
     val animatedWidth by animateDpAsState(targetWidth, spring(dampingRatio = 0.78f, stiffness = 420f), label = "width")
@@ -647,7 +669,6 @@ private fun CapsuleBody(
                             }
                             Spacer(Modifier.width(8.dp))
                         }
-                        if (event.actions.isNotEmpty()) {
                             event.actions.take(2).forEach { action ->
                                 Box(
                                     modifier = Modifier
@@ -673,7 +694,6 @@ private fun CapsuleBody(
                                 }
                                 Spacer(Modifier.width(8.dp))
                             }
-                        } else {
                             Box(
                                 modifier = Modifier
                                     .height(32.dp)
@@ -693,7 +713,6 @@ private fun CapsuleBody(
                                     Text(tr("Ouvrir"), color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
-                        }
                         Spacer(Modifier.weight(1f))
                         Text(
                             text = ClockFormat.format(Date()),
@@ -974,15 +993,30 @@ class NovaIslandService : AccessibilityService() {
 
     /** Opens the app that posted the notification, falling back to its launch intent. */
     private fun openOwnerApp(context: Context, event: IslandEvent) {
-        val sent = runCatching { event.pendingIntent?.send() }.isSuccess && event.pendingIntent != null
-        if (!sent) {
-            val pkg = event.packageName ?: return
-            runCatching {
-                val launch = packageManager.getLaunchIntentForPackage(pkg)
-                    ?: packageManager.getLeanbackLaunchIntentForPackage(pkg)
-                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
-            }
+        val pending = event.pendingIntent
+        if (pending != null) {
+            val sent = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    // The overlay is not focused, so ask the system to allow the launch anyway.
+                    val options = android.app.ActivityOptions.makeBasic().apply {
+                        setPendingIntentBackgroundActivityStartMode(
+                            android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                        )
+                    }
+                    pending.send(context, 0, null, null, null, null, options.toBundle())
+                } else {
+                    pending.send()
+                }
+            }.isSuccess
+            if (sent) return
+        }
+        val pkg = event.packageName ?: return
+        runCatching {
+            val launch = packageManager.getLaunchIntentForPackage(pkg)
+                ?: packageManager.getLeanbackLaunchIntentForPackage(pkg)
+                ?: return@runCatching
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            context.startActivity(launch)
         }
     }
 
@@ -1068,8 +1102,9 @@ class NovaIslandService : AccessibilityService() {
     private fun applyPosition() {
         if (!::params.isInitialized) return
         val settings = settingsState.value
-        params.x = settings.posXDp
-        params.y = settings.posYDp
+        val density = resources.displayMetrics.density
+        params.x = (settings.posXDp * density).toInt()
+        params.y = (settings.posYDp * density).toInt()
         if (::composeView.isInitialized) windowManager.updateViewLayout(composeView, params)
     }
 
@@ -1153,8 +1188,8 @@ class NovaIslandService : AccessibilityService() {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = settings.posXDp
-            y = settings.posYDp
+            x = (settings.posXDp * resources.displayMetrics.density).toInt()
+            y = (settings.posYDp * resources.displayMetrics.density).toInt()
         }
 
         composeView.setContent {

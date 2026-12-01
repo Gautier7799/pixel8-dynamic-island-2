@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -581,6 +582,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                     ),
                     settings = settings,
                     accent = MaterialTheme.colorScheme.primary,
+                    cutoutDp = 12,
                     onDismiss = {},
                     onExpand = {},
                     onOpenApp = {},
@@ -596,7 +598,10 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        ) {
             CapsuleStyle.all.forEach { style ->
                 FilterChip(
                     selected = settings.capsuleStyle == style,
@@ -604,6 +609,19 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                     label = { Text(tr(CapsuleStyle.label(style)), fontSize = 11.5.sp, maxLines = 1) }
                 )
             }
+            FilterChip(
+                selected = false,
+                onClick = {
+                    onSettingsChanged(
+                        settings.copy(
+                            capsuleStyle = CapsuleStyle.AUTO,
+                            posXDp = 0,
+                            posYDp = 2
+                        )
+                    )
+                },
+                label = { Text("Pixel 8", fontSize = 11.5.sp, maxLines = 1) }
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -612,11 +630,15 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
             shape = RoundedCornerShape(24.dp)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
-                SliderRow("Largeur", settings.widthDp.toFloat(), 80f, 260f) {
-                    onSettingsChanged(settings.copy(widthDp = it.toInt()))
+                SliderRow("Largeur", settings.widthDp.toFloat(), 60f, 300f) {
+                    onSettingsChanged(
+                        settings.copy(widthDp = it.toInt(), capsuleStyle = CapsuleStyle.CUSTOM)
+                    )
                 }
-                SliderRow("Hauteur", settings.heightDp.toFloat(), 24f, 60f) {
-                    onSettingsChanged(settings.copy(heightDp = it.toInt()))
+                SliderRow("Hauteur", settings.heightDp.toFloat(), 18f, 80f) {
+                    onSettingsChanged(
+                        settings.copy(heightDp = it.toInt(), capsuleStyle = CapsuleStyle.CUSTOM)
+                    )
                 }
                 SliderRow("Rayon des coins", settings.cornerDp.toFloat(), 8f, 30f) {
                     onSettingsChanged(settings.copy(cornerDp = it.toInt()))

@@ -12,12 +12,12 @@ data class IslandSettings(
     val widthDp: Int = 126,
     val heightDp: Int = 37,
     val posXDp: Int = 0,
-    val posYDp: Int = 12,
+    val posYDp: Int = 2,
     val cornerDp: Int = 18,
     val opacity: Float = 1f,
     val dynamicColor: Boolean = true,
     val privacyMode: Boolean = false,
-    val autoExpand: Boolean = true,
+    val autoExpand: Boolean = false,
     val hideOnLockScreen: Boolean = true,
     val swipeUpToDismiss: Boolean = true,
     val swipeDownToExpand: Boolean = true,
@@ -72,14 +72,16 @@ object CapsuleStyle {
     const val COMPACT = "COMPACT"
     const val IPHONE = "IPHONE"
     const val LARGE = "LARGE"
+    const val CUSTOM = "CUSTOM"
 
-    val all = listOf(AUTO, COMPACT, IPHONE, LARGE)
+    val all = listOf(AUTO, COMPACT, IPHONE, LARGE, CUSTOM)
 
     fun label(style: String): String = when (style) {
         AUTO -> "Encoche"
         COMPACT -> "Compacte"
         IPHONE -> "iPhone"
         LARGE -> "Large"
+        CUSTOM -> "Personnalisée"
         else -> style
     }
 }
@@ -92,12 +94,12 @@ object IslandSettingsStore {
         widthDp = prefs.getInt(IslandSettings.KEY_WIDTH, 126),
         heightDp = prefs.getInt(IslandSettings.KEY_HEIGHT, 37),
         posXDp = prefs.getInt(IslandSettings.KEY_POS_X, 0),
-        posYDp = prefs.getInt(IslandSettings.KEY_POS_Y, 12),
+        posYDp = prefs.getInt(IslandSettings.KEY_POS_Y, 2),
         cornerDp = prefs.getInt(IslandSettings.KEY_CORNER, 18),
         opacity = prefs.getFloat(IslandSettings.KEY_OPACITY, 1f),
         dynamicColor = prefs.getBoolean(IslandSettings.KEY_DYNAMIC_COLOR, true),
         privacyMode = prefs.getBoolean(IslandSettings.KEY_PRIVACY, false),
-        autoExpand = prefs.getBoolean(IslandSettings.KEY_AUTO_EXPAND, true),
+        autoExpand = prefs.getBoolean(IslandSettings.KEY_AUTO_EXPAND, false),
         hideOnLockScreen = prefs.getBoolean(IslandSettings.KEY_HIDE_LOCK, true),
         swipeUpToDismiss = prefs.getBoolean(IslandSettings.KEY_SWIPE_UP, true),
         swipeDownToExpand = prefs.getBoolean(IslandSettings.KEY_SWIPE_DOWN, true),

@@ -124,6 +124,7 @@ private val ARABIC = mapOf(
     "Encoche" to "التجويف",
     "Compacte" to "مضغوطة",
     "Large" to "واسعة",
+    "Personnalisée" to "مخصّصة",
     "« Encoche » épouse la caméra frontale — le format conseillé sur Pixel 8" to
         "« التجويف » يحيط بالكاميرا الأمامية — التنسيق الموصى به على Pixel 8"
 )
