@@ -5,6 +5,16 @@ android {
     defaultConfig { applicationId = "com.novaisland.pro"; minSdk = 28; targetSdk = 34; versionCode = 21; versionName = "3.1.0" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
+    signingConfigs {
+        // Public debug key committed so every CI build shares one signature and installs over
+        // the previous one. Not intended for Play distribution.
+        getByName("debug") {
+            storeFile = file("../debug.keystore")
+            storePassword = "novaisland"
+            keyAlias = "novaisland"
+            keyPassword = "novaisland"
+        }
+    }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
 }
