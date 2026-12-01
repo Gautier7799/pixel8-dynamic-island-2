@@ -51,8 +51,16 @@ jobs:
           fi
           chmod +x ./gradlew
 
-      - name: Build debug APK
-        run: ./gradlew clean assembleDebug --no-daemon --stacktrace
+      - name: Build release APK (signed with the committed key)
+        run: ./gradlew clean assembleRelease --no-daemon --stacktrace
+
+      - name: Verify the signing certificate
+        run: |
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/build-tools" -name apksigner -type f | sort | tail -1)
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$APKSIGNER" verify --print-certs "$APK" | tee /tmp/certs.txt
+          # Same SHA-1 as the key committed in the repo: every build installs over the last one.
+          grep -q "b04f17ca0d03ea7715da6c5ccbaed878954f1227" /tmp/certs.txt
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
@@ -61,14 +69,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: NovaIsland-Pro-V3.1-MaterialYou
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
 
       - name: Publish GitHub Release automatically
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VERSION_TAG="v3.0.0-build-${GITHUB_RUN_NUMBER}"
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
           APK_NAME="NovaIsland-Pro-V3.1-MaterialYou.apk"
 
           cp "$APK_PATH" "$APK_NAME"
