@@ -9,6 +9,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.res.Configuration
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.os.BatteryManager
@@ -103,6 +106,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.NovaTheme
@@ -922,11 +926,13 @@ class NovaIslandService : AccessibilityService() {
                         )
                     )
                 }
+                "com.novaisland.pro.REFRESH" -> applyVisibility()
                 "com.novaisland.pro.CLEAR" -> {
                     eventsState.value = emptyList()
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
                     handler.removeCallbacks(glowRunnable)
+                    LockScreenBridge.clear(this)
                 }
             }
         }
@@ -949,6 +955,16 @@ class NovaIslandService : AccessibilityService() {
             IslandMode.EVENT_COMPACT -> handler.postDelayed(collapseRunnable, settings.collapseSeconds * 1000L)
             IslandMode.EVENT_EXPANDED -> handler.postDelayed(collapseRunnable, settings.collapseSeconds * 1000L)
             else -> Unit
+        }
+        if (settings.lockActivity) {
+            LockScreenBridge.show(
+                this,
+                event.title.ifBlank { event.appLabel },
+                event.text,
+                event.appLabel,
+                event.appIcon,
+                event.progress
+            )
         }
         if (event.progress != null) {
             handler.removeCallbacks(tickRunnable)
@@ -983,6 +999,7 @@ class NovaIslandService : AccessibilityService() {
         islandModeState.value = IslandMode.IDLE
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
+        LockScreenBridge.clear(this)
     }
 
     private fun nextActivity() {
@@ -991,6 +1008,48 @@ class NovaIslandService : AccessibilityService() {
         islandModeState.value = IslandMode.EVENT_COMPACT
         handler.removeCallbacks(collapseRunnable)
         handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
+    }
+
+    private val connectivityCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = postSystemEvent(
+            title = tr("Connecté"),
+            text = networkLabel(network),
+            icon = "📶",
+            color = "#34C759"
+        )
+
+        override fun onLost(network: Network) = postSystemEvent(
+            title = tr("Hors ligne"),
+            text = "",
+            icon = "📵",
+            color = "#FF453A"
+        )
+
+        private fun postSystemEvent(title: String, text: String, icon: String, color: String) {
+            if (!settingsState.value.systemIndicators) return
+            handler.post {
+                showEvent(
+                    IslandEvent(
+                        title = title,
+                        text = text,
+                        icon = icon,
+                        colorStr = color,
+                        appLabel = tr("Réseau")
+                    )
+                )
+            }
+        }
+
+        private fun networkLabel(network: Network): String {
+            val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val caps = manager?.getNetworkCapabilities(network) ?: return ""
+            return when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> tr("Données mobiles")
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                else -> ""
+            }
+        }
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -1017,7 +1076,7 @@ class NovaIslandService : AccessibilityService() {
     private fun applyVisibility() {
         if (!::composeView.isInitialized) return
         val settings = settingsState.value
-        composeView.visibility = if (settings.hideOnLockScreen && !screenOn) {
+        composeView.visibility = if (!settings.enabled || (settings.hideOnLockScreen && !screenOn)) {
             android.view.View.GONE
         } else {
             android.view.View.VISIBLE
@@ -1061,6 +1120,7 @@ class NovaIslandService : AccessibilityService() {
         val filter = IntentFilter().apply {
             addAction("com.novaisland.pro.EVENT")
             addAction("com.novaisland.pro.CLEAR")
+            addAction("com.novaisland.pro.REFRESH")
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(eventReceiver, filter, Context.RECEIVER_EXPORTED)
@@ -1073,6 +1133,10 @@ class NovaIslandService : AccessibilityService() {
             addAction(Intent.ACTION_SCREEN_OFF)
         }
         registerReceiver(screenReceiver, screenFilter)
+        runCatching {
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
+                ?.registerDefaultNetworkCallback(connectivityCallback)
+        }
 
         val settings = settingsState.value
         params = WindowManager.LayoutParams(
@@ -1160,6 +1224,10 @@ class NovaIslandService : AccessibilityService() {
         runCatching { unregisterReceiver(eventReceiver) }
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(screenReceiver) }
+        runCatching {
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
+                ?.unregisterNetworkCallback(connectivityCallback)
+        }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         handler.removeCallbacksAndMessages(null)
         lifecycleOwner.onDestroy()

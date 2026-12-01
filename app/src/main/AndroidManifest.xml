@@ -25,6 +25,17 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop" />
 
+        <service
+            android:name=".IslandTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="NOVA Island"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <service android:name=".NovaNotificationListener" android:label="Nova Island Notifications" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

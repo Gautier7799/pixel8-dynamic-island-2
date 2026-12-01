@@ -30,7 +30,10 @@ data class IslandSettings(
     val showSecondActivity: Boolean = true,
     val tapOpensApp: Boolean = true,
     val enableReply: Boolean = true,
-    val dismissCancelsNotification: Boolean = false
+    val dismissCancelsNotification: Boolean = false,
+    val enabled: Boolean = true,
+    val lockActivity: Boolean = false,
+    val systemIndicators: Boolean = false
 ) {
     companion object {
         const val FILE = "nova_prefs"
@@ -57,6 +60,9 @@ data class IslandSettings(
         const val KEY_TAP_OPENS_APP = "tap_opens_app"
         const val KEY_ENABLE_REPLY = "enable_reply"
         const val KEY_DISMISS_CANCELS = "dismiss_cancels"
+        const val KEY_ENABLED = "island_enabled"
+        const val KEY_LOCK_ACTIVITY = "lock_activity"
+        const val KEY_SYSTEM_INDICATORS = "system_indicators"
     }
 }
 
@@ -104,7 +110,10 @@ object IslandSettingsStore {
         showSecondActivity = prefs.getBoolean(IslandSettings.KEY_SECOND_ACTIVITY, true),
         tapOpensApp = prefs.getBoolean(IslandSettings.KEY_TAP_OPENS_APP, true),
         enableReply = prefs.getBoolean(IslandSettings.KEY_ENABLE_REPLY, true),
-        dismissCancelsNotification = prefs.getBoolean(IslandSettings.KEY_DISMISS_CANCELS, false)
+        dismissCancelsNotification = prefs.getBoolean(IslandSettings.KEY_DISMISS_CANCELS, false),
+        enabled = prefs.getBoolean(IslandSettings.KEY_ENABLED, true),
+        lockActivity = prefs.getBoolean(IslandSettings.KEY_LOCK_ACTIVITY, false),
+        systemIndicators = prefs.getBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, false)
     )
 
     fun save(prefs: SharedPreferences, settings: IslandSettings) = prefs.edit {
@@ -130,5 +139,8 @@ object IslandSettingsStore {
         putBoolean(IslandSettings.KEY_TAP_OPENS_APP, settings.tapOpensApp)
         putBoolean(IslandSettings.KEY_ENABLE_REPLY, settings.enableReply)
         putBoolean(IslandSettings.KEY_DISMISS_CANCELS, settings.dismissCancelsNotification)
+        putBoolean(IslandSettings.KEY_ENABLED, settings.enabled)
+        putBoolean(IslandSettings.KEY_LOCK_ACTIVITY, settings.lockActivity)
+        putBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, settings.systemIndicators)
     }
 }

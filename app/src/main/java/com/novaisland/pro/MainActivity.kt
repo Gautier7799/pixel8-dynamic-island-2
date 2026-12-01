@@ -785,6 +785,22 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
             ToggleRow(
+                "Activer l'île",
+                "Désactivez pour masquer complètement la capsule",
+                settings.enabled
+            ) { onSettingsChanged(settings.copy(enabled = it)) }
+            ToggleRow(
+                "Activité sur l'écran de verrouillage",
+                "Afficher l'activité en cours sur l'écran de verrouillage",
+                settings.lockActivity
+            ) { onSettingsChanged(settings.copy(lockActivity = it)) }
+            ToggleRow(
+                "Indicateurs système",
+                "Chargement, réseau et état de l'appareil",
+                settings.systemIndicators
+            ) { onSettingsChanged(settings.copy(systemIndicators = it)) }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            ToggleRow(
                 "Mode discret",
                 "La capsule s'illumine au lieu de s'ouvrir",
                 settings.discreteMode
