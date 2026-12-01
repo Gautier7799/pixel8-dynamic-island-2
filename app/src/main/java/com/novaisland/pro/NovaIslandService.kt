@@ -106,6 +106,7 @@ import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.NovaTheme
+import com.novaisland.pro.ui.tr
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -310,7 +311,7 @@ fun NovaIslandContent(
     }
 
     val title = if (settings.privacyMode) event.appLabel else event.title.ifBlank { event.appLabel }
-    val body = if (settings.privacyMode) "Contenu masqué" else event.text
+    val body = if (settings.privacyMode) tr("Contenu masqué") else event.text
 
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(event.timerEnd) {
@@ -634,7 +635,7 @@ private fun CapsuleBody(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "Répondre",
+                                    tr("Répondre"),
                                     color = accent,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -685,7 +686,7 @@ private fun CapsuleBody(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Ouvrir", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    Text(tr("Ouvrir"), color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -847,7 +848,7 @@ class NovaIslandService : AccessibilityService() {
                 showEvent(
                     IslandEvent(
                         type = "BATTERY",
-                        title = "En charge",
+                        title = tr("En charge"),
                         text = "$batteryPct%",
                         icon = "⚡",
                         colorStr = "#00E676",
@@ -1110,8 +1111,8 @@ class NovaIslandService : AccessibilityService() {
                         if (currentEvent.title.isBlank()) {
                             eventsState.value = listOf(
                                 IslandEvent(
-                                    title = "NOVA Island",
-                                    text = "Aucune nouvelle notification",
+                                    title = tr("NOVA Island"),
+                                    text = tr("Aucune nouvelle notification"),
                                     icon = "📫",
                                     appLabel = "NOVA Island"
                                 )

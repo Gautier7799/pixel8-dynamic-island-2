@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.novaisland.pro.ui.NovaTheme
+import com.novaisland.pro.ui.tr
 
 /**
  * Small dialog that answers a notification straight from the capsule using its RemoteInput.
@@ -76,7 +77,7 @@ class ReplyActivity : ComponentActivity() {
                             OutlinedTextField(
                                 value = text,
                                 onValueChange = { text = it },
-                                placeholder = { Text("Votre réponse") },
+                                placeholder = { Text(tr("Votre réponse")) },
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -85,7 +86,7 @@ class ReplyActivity : ComponentActivity() {
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                TextButton(onClick = { finish() }) { Text("Annuler") }
+                                TextButton(onClick = { finish() }) { Text(tr("Annuler")) }
                                 Spacer(Modifier.width(8.dp))
                                 Button(
                                     onClick = {
@@ -93,7 +94,7 @@ class ReplyActivity : ComponentActivity() {
                                         finish()
                                     },
                                     enabled = text.isNotBlank()
-                                ) { Text("Envoyer") }
+                                ) { Text(tr("Envoyer")) }
                             }
                         }
                     }

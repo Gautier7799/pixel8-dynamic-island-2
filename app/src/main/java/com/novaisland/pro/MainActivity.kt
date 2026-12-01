@@ -101,6 +101,7 @@ import com.novaisland.pro.data.LoggedNotification
 import com.novaisland.pro.data.NotificationLog
 import com.novaisland.pro.ui.IslandGreen
 import com.novaisland.pro.ui.NovaTheme
+import com.novaisland.pro.ui.tr
 import com.novaisland.pro.ui.supportsDynamicColor
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -194,19 +195,19 @@ fun MainScreen(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         icon = { Icon(Icons.Rounded.FlashOn, null) },
-                        label = { Text("Studio") }
+                        label = { Text(tr("Studio")) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         icon = { Icon(Icons.Rounded.Tune, null) },
-                        label = { Text("Forme") }
+                        label = { Text(tr("Forme")) }
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
                         icon = { Icon(Icons.Rounded.Settings, null) },
-                        label = { Text("Réglages") }
+                        label = { Text(tr("Réglages")) }
                     )
                 }
             }
@@ -277,7 +278,7 @@ private fun Header(running: Boolean) {
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text("NOVA ISLAND", fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+            Text(tr("NOVA ISLAND"), fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
             Text(
                 if (running) "Island actif" else "Configuration requise",
                 fontSize = 12.5.sp,
@@ -317,7 +318,7 @@ private fun SubHeader(title: String, onBack: () -> Unit, content: @Composable ()
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
-        Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(tr(title), fontSize = 19.sp, fontWeight = FontWeight.Bold)
     }
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         content()
@@ -347,7 +348,7 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Smart Island", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(tr("Smart Island"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         Text(
                             if (accessibilityOn && notificationsOn) "Toutes les permissions sont accordées"
                             else "Accordez les permissions pour démarrer",
@@ -380,9 +381,8 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
         }
 
         Spacer(Modifier.height(28.dp))
-        Text("Laboratoire de simulation", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Testez chaque mode de l'île en un geste",
+        Text(tr("Laboratoire de simulation"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Testez chaque mode de l'île en un geste"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 14.dp)
@@ -423,13 +423,12 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
         ) {
             Icon(Icons.Rounded.DeleteOutline, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Effacer l'île", fontWeight = FontWeight.SemiBold)
+            Text(tr("Effacer l'île"), fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(Modifier.height(28.dp))
-        Text("Diagnostic système", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Santé des permissions et de l'arrière-plan",
+        Text(tr("Diagnostic système"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Santé des permissions et de l'arrière-plan"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 14.dp)
@@ -499,7 +498,7 @@ fun SimButton(item: SimItem, appIcon: Bitmap, modifier: Modifier = Modifier) {
                 Icon(item.icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Text(item.label, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 2)
+            Text(tr(item.label), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 2)
         }
     }
 }
@@ -519,7 +518,7 @@ fun DiagChip(title: String, active: Boolean, modifier: Modifier = Modifier, onCl
             modifier = Modifier.padding(12.dp).fillMaxSize(),
             verticalArrangement = Arrangement.Center
         ) {
-            Text(title, color = onContainer, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, maxLines = 1)
+            Text(tr(title), color = onContainer, fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, maxLines = 1)
             Spacer(Modifier.height(2.dp))
             Text(if (active) "OK" else "Requis", color = onContainer.copy(alpha = 0.8f), fontSize = 11.sp)
         }
@@ -541,7 +540,7 @@ private fun PermissionRow(label: String, granted: Boolean, onClick: () -> Unit) 
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(10.dp))
-            Text(label, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(tr(label), fontSize = 13.sp, modifier = Modifier.weight(1f))
             Text(
                 if (granted) "Accordé" else "Ouvrir",
                 fontSize = 12.sp,
@@ -557,9 +556,8 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
-        Text("Aperçu en direct", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Le rendu exact de l'île sur votre écran",
+        Text(tr("Aperçu en direct"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Le rendu exact de l'île sur votre écran"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -576,7 +574,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                     event = IslandEvent(
                         type = "MSG",
                         title = "Aperçu de l'île",
-                        text = "Message",
+                        text = tr("Message"),
                         icon = "💬",
                         colorStr = "#2196F3",
                         appLabel = "NOVA"
@@ -592,9 +590,8 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("Capsule", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "« Encoche » épouse la caméra frontale — le format conseillé sur Pixel 8",
+        Text(tr("Capsule"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("« Encoche » épouse la caméra frontale — le format conseillé sur Pixel 8"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -604,7 +601,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                 FilterChip(
                     selected = settings.capsuleStyle == style,
                     onClick = { onSettingsChanged(settings.copy(capsuleStyle = style)) },
-                    label = { Text(CapsuleStyle.label(style), fontSize = 11.5.sp, maxLines = 1) }
+                    label = { Text(tr(CapsuleStyle.label(style)), fontSize = 11.5.sp, maxLines = 1) }
                 )
             }
         }
@@ -641,7 +638,7 @@ private fun PresetChip(label: String, settings: IslandSettings, apply: (IslandSe
     FilterChip(
         selected = false,
         onClick = { apply(settings) },
-        label = { Text(label, fontSize = 12.sp) },
+        label = { Text(tr(label), fontSize = 12.sp) },
         colors = FilterChipDefaults.filterChipColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
@@ -660,9 +657,8 @@ fun SettingsScreen(
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
-        Text("Réglages", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
-        Text(
-            "Tout est stocké sur votre appareil",
+        Text(tr("Réglages"), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+        Text(tr("Tout est stocké sur votre appareil"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 18.dp)
@@ -734,8 +730,8 @@ private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onCli
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Text(tr(subtitle), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -825,8 +821,7 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
             SliderRow("Repli automatique", settings.collapseSeconds.toFloat(), 2f, 15f) {
                 onSettingsChanged(settings.copy(collapseSeconds = it.toInt()))
             }
-            Text(
-                "L'île se replie après ${settings.collapseSeconds} secondes",
+            Text(tr("L'île se replie après ${settings.collapseSeconds} secondes"),
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -861,15 +856,13 @@ fun AppsScreen(prefs: SharedPreferences) {
             }
             if (!allowAll) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-                Text(
-                    "Applications détectées",
+                Text(tr("Applications détectées"),
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(bottom = 6.dp)
                 )
                 if (apps.isEmpty()) {
-                    Text(
-                        "Aucune notification reçue pour l'instant. Revenez après en avoir reçu une.",
+                    Text(tr("Aucune notification reçue pour l'instant. Revenez après en avoir reçu une."),
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -880,7 +873,7 @@ fun AppsScreen(prefs: SharedPreferences) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(label, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, maxLines = 1)
+                                Text(tr(label), fontWeight = FontWeight.Medium, fontSize = 13.5.sp, maxLines = 1)
                                 Text(
                                     pkg,
                                     fontSize = 11.sp,
@@ -910,22 +903,21 @@ fun HistoryScreen(prefs: SharedPreferences) {
 
     Column(modifier = Modifier.fillMaxWidth()) {
         if (entries.isEmpty()) {
-            Text(
-                "Aucune notification enregistrée pour le moment.",
+            Text(tr("Aucune notification enregistrée pour le moment."),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 24.dp)
             )
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Text("${entries.size} entrées", fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text(tr("${entries.size} entrées"), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 OutlinedButton(
                     onClick = {
                         NotificationLog.clear(prefs)
                         entries = emptyList()
                     },
                     shape = RoundedCornerShape(14.dp)
-                ) { Text("Effacer", fontSize = 12.sp) }
+                ) { Text(tr("Effacer"), fontSize = 12.sp) }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -969,7 +961,7 @@ fun AboutScreen() {
         shape = RoundedCornerShape(24.dp)
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
-            Text("NOVA ISLAND Pro", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(tr("NOVA ISLAND Pro"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(
                 "Version 3.1 • Material You\nIsland dynamique fidèle à iOS, 100 % hors ligne.",
                 fontSize = 12.5.sp,
@@ -984,7 +976,7 @@ fun AboutScreen() {
                     }
                 },
                 shape = RoundedCornerShape(16.dp)
-            ) { Text("Voir sur GitHub") }
+            ) { Text(tr("Voir sur GitHub")) }
         }
     }
 }
@@ -996,8 +988,8 @@ fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(tr(subtitle), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
@@ -1007,7 +999,7 @@ fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange
 fun SliderRow(label: String, value: Float, min: Float, max: Float, onValueChange: (Float) -> Unit) {
     Column(modifier = Modifier.padding(vertical = 6.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(tr(label), fontWeight = FontWeight.Medium, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Text(
                 value.toInt().toString(),
                 fontSize = 13.sp,
