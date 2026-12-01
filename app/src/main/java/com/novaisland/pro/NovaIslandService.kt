@@ -146,6 +146,7 @@ data class IslandEvent(
     val appIcon: Bitmap? = null,
     val progress: Int? = null,
     val timerEnd: Long? = null,
+    val callStart: Long? = null,
     val actions: List<IslandAction> = emptyList(),
     val isCall: Boolean = false,
     val notificationKey: String? = null,
@@ -278,7 +279,8 @@ fun NovaIslandContent(
     onOpenApp: () -> Unit,
     onOpenSettings: () -> Unit,
     onNextActivity: () -> Unit = {},
-    onReply: () -> Unit = {}
+    onReply: () -> Unit = {},
+    activityCount: Int = 1
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -351,12 +353,13 @@ fun NovaIslandContent(
     val body = if (settings.privacyMode) tr("Contenu masqué") else event.text
 
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(event.timerEnd) {
-        while (event.timerEnd != null) {
+    LaunchedEffect(event.timerEnd, event.callStart) {
+        while (event.timerEnd != null || event.callStart != null) {
             now = System.currentTimeMillis()
             delay(1000)
         }
     }
+    val callElapsed = event.callStart?.let { (now - it).coerceAtLeast(0L) }
     val remaining = event.timerEnd?.let { (it - now).coerceAtLeast(0) }
 
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -425,7 +428,8 @@ fun NovaIslandContent(
                 expand = expand.value,
                 onDismiss = onDismiss,
                 onOpenApp = onOpenApp,
-                onReply = onReply
+                onReply = onReply,
+                activityCount = activityCount
             )
 
         }
@@ -466,12 +470,14 @@ private fun CapsuleBody(
     expand: Float,
     onDismiss: () -> Unit,
     onOpenApp: () -> Unit,
-    onReply: () -> Unit
+    onReply: () -> Unit,
+    activityCount: Int
 ) {
     val media = MediaSessionBridge.snapshot
     val isMedia = event.type == "MUSIC" && media != null
     val headerTitle = if (isMedia) media!!.title else title
     val headerSubtitle = when {
+        event.isCall -> tr("En cours") + " — " + formatRemaining(callElapsed ?: 0L)
         isMedia -> media!!.artist.ifBlank { media.packageName }
         event.progress != null -> "Téléchargement — ${event.progress}%"
         event.timerEnd != null -> formatRemaining(remaining ?: 0L)
@@ -534,6 +540,20 @@ private fun CapsuleBody(
                             color = event.color,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold
+                        )
+                        event.isCall -> Text(
+                            formatRemaining(callElapsed ?: 0L),
+                            color = event.color,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        event.type == "NAV" -> Text(
+                            text = event.text,
+                            color = event.color,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         event.type == "MUSIC" -> AudioVisualizer(color = event.color, barHeight = 11.dp)
                         event.type == "BATTERY" -> Text(
@@ -727,6 +747,24 @@ private fun CapsuleBody(
                                 }
                             }
                         Spacer(Modifier.weight(1f))
+                        if (activityCount > 1) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                repeat(activityCount.coerceAtMost(3)) { index ->
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Color.White.copy(alpha = if (index == 0) 0.85f else 0.3f)
+                                            )
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(
                             text = ClockFormat.format(Date()),
                             color = Color.White.copy(alpha = 0.4f),
@@ -950,6 +988,7 @@ class NovaIslandService : AccessibilityService() {
                             timerEnd = timerSeconds?.let { System.currentTimeMillis() + it * 1000L },
                             actions = actions,
                             isCall = intent.getStringExtra("type") == "CALL" || intent.getBooleanExtra("isCall", false),
+                            callStart = if (intent.getStringExtra("type") == "CALL") System.currentTimeMillis() else null,
                             notificationKey = intent.getStringExtra("notificationKey"),
                             packageName = intent.getStringExtra("packageName"),
                             replyAction = replyActionIntent,
@@ -1255,6 +1294,7 @@ class NovaIslandService : AccessibilityService() {
                         context.startActivity(intent)
                     },
                     onNextActivity = { nextActivity() },
+                    activityCount = eventsState.value.size,
                     onReply = {
                         val event = currentEvent
                         val actionIntent = event.replyAction

@@ -62,8 +62,9 @@ class NovaNotificationListener : NotificationListenerService() {
         val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
         val isCall = notification.category == Notification.CATEGORY_CALL
+        val isNav = notification.category == Notification.CATEGORY_NAVIGATION
 
-        if (!isMedia && !isCall) {
+        if (!isMedia && !isCall && !isNav) {
             if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing) return
         }
 
@@ -99,6 +100,7 @@ class NovaNotificationListener : NotificationListenerService() {
         val intent = Intent("com.novaisland.pro.EVENT").apply {
             putExtra("type", when {
                 isCall -> "CALL"
+                isNav -> "NAV"
                 isMedia -> "MUSIC"
                 else -> "MSG"
             })
@@ -106,11 +108,13 @@ class NovaNotificationListener : NotificationListenerService() {
             putExtra("text", text)
             putExtra("icon", when {
                 isCall -> "📞"
+                isNav -> "🧭"
                 isMedia -> "🎵"
                 else -> "💬"
             })
             putExtra("color", when {
                 isCall -> "#34C759"
+                isNav -> "#0A84FF"
                 isMedia -> "#00E676"
                 else -> colorFor(sbn.packageName)
             })

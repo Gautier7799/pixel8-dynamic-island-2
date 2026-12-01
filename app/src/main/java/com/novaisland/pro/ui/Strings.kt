@@ -106,6 +106,7 @@ private val ARABIC = mapOf(
     "Aucune nouvelle notification" to "لا إشعارات جديدة",
     "Lecture en cours" to "قيد التشغيل",
     "Terminé" to "انتهى",
+    "En cours" to "قيد التنفيذ",
     "Votre réponse" to "ردّك",
     "Annuler" to "إلغاء",
     "Envoyer" to "إرسال",
