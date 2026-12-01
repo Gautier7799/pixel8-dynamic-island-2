@@ -109,6 +109,7 @@ import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
+import com.novaisland.pro.data.NotificationLog
 import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.NovaTheme
 import com.novaisland.pro.ui.tr
@@ -280,7 +281,9 @@ fun NovaIslandContent(
     onOpenSettings: () -> Unit,
     onNextActivity: () -> Unit = {},
     onReply: () -> Unit = {},
-    activityCount: Int = 1
+    activityCount: Int = 1,
+    suggestions: List<Pair<String, String>> = emptyList(),
+    onOpenPackage: (String) -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -359,7 +362,6 @@ fun NovaIslandContent(
             delay(1000)
         }
     }
-    val callElapsed = event.callStart?.let { (now - it).coerceAtLeast(0L) }
     val remaining = event.timerEnd?.let { (it - now).coerceAtLeast(0) }
 
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -429,7 +431,9 @@ fun NovaIslandContent(
                 onDismiss = onDismiss,
                 onOpenApp = onOpenApp,
                 onReply = onReply,
-                activityCount = activityCount
+                activityCount = activityCount,
+                suggestions = suggestions,
+                onOpenPackage = onOpenPackage
             )
 
         }
@@ -471,8 +475,19 @@ private fun CapsuleBody(
     onDismiss: () -> Unit,
     onOpenApp: () -> Unit,
     onReply: () -> Unit,
-    activityCount: Int
+    activityCount: Int,
+    suggestions: List<Pair<String, String>>,
+    onOpenPackage: (String) -> Unit
 ) {
+    var callNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(event.callStart) {
+        while (event.callStart != null) {
+            callNow = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val callElapsed = event.callStart?.let { (callNow - it).coerceAtLeast(0L) }
+
     val media = MediaSessionBridge.snapshot
     val isMedia = event.type == "MUSIC" && media != null
     val headerTitle = if (isMedia) media!!.title else title
@@ -573,15 +588,15 @@ private fun CapsuleBody(
 
             // Expanded card
             Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
-                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IslandAppIcon(event, size = 30.dp, radius = 9.dp)
-                        Spacer(Modifier.width(10.dp))
+                        IslandAppIcon(event, size = 34.dp, radius = 10.dp)
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = headerTitle,
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 letterSpacing = (-0.2).sp,
                                 maxLines = 1,
@@ -616,7 +631,7 @@ private fun CapsuleBody(
                         }
                     }
 
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     when {
                         event.progress != null -> {
@@ -674,6 +689,41 @@ private fun CapsuleBody(
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    if (suggestions.isNotEmpty() && event.appLabel == "NOVA Island") {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            tr("Applications récentes"),
+                            color = Color.White.copy(alpha = 0.45f),
+                            fontSize = 10.5.sp
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            suggestions.take(3).forEach { (pkg, label) ->
+                                Box(
+                                    modifier = Modifier
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(15.dp))
+                                        .background(Color.White.copy(alpha = 0.10f))
+                                        .combinedClickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { onOpenPackage(pkg) }
+                                        )
+                                        .padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        label,
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     Spacer(Modifier.weight(1f))
@@ -875,6 +925,7 @@ class NovaIslandService : AccessibilityService() {
     private val eventsState = mutableStateOf<List<IslandEvent>>(emptyList())
     private val currentIndexState = mutableStateOf(0)
     private val cutoutDpState = mutableStateOf(0)
+    private val suggestionsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var screenOn = true
 
     private val handler = Handler(Looper.getMainLooper())
@@ -1019,6 +1070,7 @@ class NovaIslandService : AccessibilityService() {
             settings.autoExpand -> IslandMode.EVENT_EXPANDED
             else -> IslandMode.EVENT_COMPACT
         }
+        refreshSuggestions()
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
         when (islandModeState.value) {
@@ -1086,6 +1138,24 @@ class NovaIslandService : AccessibilityService() {
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
         LockScreenBridge.clear(this)
+    }
+
+    /** Recent background apps offered as suggestions inside the card. */
+    private fun refreshSuggestions() {
+        suggestionsState.value = runCatching {
+            NotificationLog.read(IslandSettingsStore.prefs(this))
+                .map { it.packageName to it.appLabel }
+                .distinctBy { it.first }
+                .take(3)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun openPackage(context: Context, pkg: String) {
+        runCatching {
+            val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return@runCatching
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            context.startActivity(launch)
+        }
     }
 
     private fun nextActivity() {
@@ -1163,7 +1233,12 @@ class NovaIslandService : AccessibilityService() {
     private fun applyVisibility() {
         if (!::composeView.isInitialized) return
         val settings = settingsState.value
-        composeView.visibility = if (!settings.enabled || (settings.hideOnLockScreen && !screenOn)) {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        composeView.visibility = if (
+            !settings.enabled ||
+            (settings.hideInLandscape && landscape) ||
+            (settings.hideOnLockScreen && !screenOn)
+        ) {
             android.view.View.GONE
         } else {
             android.view.View.VISIBLE
@@ -1295,6 +1370,8 @@ class NovaIslandService : AccessibilityService() {
                     },
                     onNextActivity = { nextActivity() },
                     activityCount = eventsState.value.size,
+                    suggestions = suggestionsState.value,
+                    onOpenPackage = { pkg -> openPackage(context, pkg) },
                     onReply = {
                         val event = currentEvent
                         val actionIntent = event.replyAction
@@ -1308,6 +1385,12 @@ class NovaIslandService : AccessibilityService() {
             }
         }
         windowManager.addView(composeView, params)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyVisibility()
+        cutoutDpState.value = readCutoutWidthDp()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}

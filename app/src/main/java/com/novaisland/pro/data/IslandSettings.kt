@@ -33,7 +33,8 @@ data class IslandSettings(
     val dismissCancelsNotification: Boolean = false,
     val enabled: Boolean = true,
     val lockActivity: Boolean = false,
-    val systemIndicators: Boolean = false
+    val systemIndicators: Boolean = false,
+    val hideInLandscape: Boolean = true
 ) {
     companion object {
         const val FILE = "nova_prefs"
@@ -63,6 +64,7 @@ data class IslandSettings(
         const val KEY_ENABLED = "island_enabled"
         const val KEY_LOCK_ACTIVITY = "lock_activity"
         const val KEY_SYSTEM_INDICATORS = "system_indicators"
+        const val KEY_HIDE_LANDSCAPE = "hide_landscape"
     }
 }
 
@@ -115,7 +117,8 @@ object IslandSettingsStore {
         dismissCancelsNotification = prefs.getBoolean(IslandSettings.KEY_DISMISS_CANCELS, false),
         enabled = prefs.getBoolean(IslandSettings.KEY_ENABLED, true),
         lockActivity = prefs.getBoolean(IslandSettings.KEY_LOCK_ACTIVITY, false),
-        systemIndicators = prefs.getBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, false)
+        systemIndicators = prefs.getBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, false),
+        hideInLandscape = prefs.getBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, true)
     )
 
     fun save(prefs: SharedPreferences, settings: IslandSettings) = prefs.edit {
@@ -144,5 +147,6 @@ object IslandSettingsStore {
         putBoolean(IslandSettings.KEY_ENABLED, settings.enabled)
         putBoolean(IslandSettings.KEY_LOCK_ACTIVITY, settings.lockActivity)
         putBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, settings.systemIndicators)
+        putBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, settings.hideInLandscape)
     }
 }

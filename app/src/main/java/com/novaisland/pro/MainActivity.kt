@@ -817,6 +817,11 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                 settings.lockActivity
             ) { onSettingsChanged(settings.copy(lockActivity = it)) }
             ToggleRow(
+                "Masquer en mode paysage",
+                "La capsule disparaît pendant une vidéo ou un jeu",
+                settings.hideInLandscape
+            ) { onSettingsChanged(settings.copy(hideInLandscape = it)) }
+            ToggleRow(
                 "Indicateurs système",
                 "Chargement, réseau et état de l'appareil",
                 settings.systemIndicators
