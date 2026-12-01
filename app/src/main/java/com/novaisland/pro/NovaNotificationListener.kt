@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.novaisland.pro.data.AppFilter
+import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LoggedNotification
 import com.novaisland.pro.data.MediaSessionBridge
