@@ -22,7 +22,12 @@ data class IslandSettings(
     val swipeUpToDismiss: Boolean = true,
     val swipeDownToExpand: Boolean = true,
     val collapseSeconds: Int = 6,
-    val showAppIcon: Boolean = true
+    val showAppIcon: Boolean = true,
+    val capsuleStyle: String = CapsuleStyle.AUTO,
+    val glowEnabled: Boolean = true,
+    val glowIntensity: Float = 0.65f,
+    val discreteMode: Boolean = false,
+    val showSecondActivity: Boolean = true
 ) {
     companion object {
         const val FILE = "nova_prefs"
@@ -41,6 +46,29 @@ data class IslandSettings(
         const val KEY_SWIPE_DOWN = "swipe_down_expand"
         const val KEY_COLLAPSE_SECONDS = "collapse_seconds"
         const val KEY_SHOW_ICON = "show_app_icon"
+        const val KEY_CAPSULE_STYLE = "capsule_style"
+        const val KEY_GLOW_ENABLED = "glow_enabled"
+        const val KEY_GLOW_INTENSITY = "glow_intensity"
+        const val KEY_DISCRETE = "discrete_mode"
+        const val KEY_SECOND_ACTIVITY = "show_second_activity"
+    }
+}
+
+/** Capsule presets. AUTO hugs the camera cutout, which is what a Pixel 8 punch hole needs. */
+object CapsuleStyle {
+    const val AUTO = "AUTO"
+    const val COMPACT = "COMPACT"
+    const val IPHONE = "IPHONE"
+    const val LARGE = "LARGE"
+
+    val all = listOf(AUTO, COMPACT, IPHONE, LARGE)
+
+    fun label(style: String): String = when (style) {
+        AUTO -> "Encoche"
+        COMPACT -> "Compacte"
+        IPHONE -> "iPhone"
+        LARGE -> "Large"
+        else -> style
     }
 }
 
@@ -62,7 +90,12 @@ object IslandSettingsStore {
         swipeUpToDismiss = prefs.getBoolean(IslandSettings.KEY_SWIPE_UP, true),
         swipeDownToExpand = prefs.getBoolean(IslandSettings.KEY_SWIPE_DOWN, true),
         collapseSeconds = prefs.getInt(IslandSettings.KEY_COLLAPSE_SECONDS, 6),
-        showAppIcon = prefs.getBoolean(IslandSettings.KEY_SHOW_ICON, true)
+        showAppIcon = prefs.getBoolean(IslandSettings.KEY_SHOW_ICON, true),
+        capsuleStyle = prefs.getString(IslandSettings.KEY_CAPSULE_STYLE, CapsuleStyle.AUTO) ?: CapsuleStyle.AUTO,
+        glowEnabled = prefs.getBoolean(IslandSettings.KEY_GLOW_ENABLED, true),
+        glowIntensity = prefs.getFloat(IslandSettings.KEY_GLOW_INTENSITY, 0.65f),
+        discreteMode = prefs.getBoolean(IslandSettings.KEY_DISCRETE, false),
+        showSecondActivity = prefs.getBoolean(IslandSettings.KEY_SECOND_ACTIVITY, true)
     )
 
     fun save(prefs: SharedPreferences, settings: IslandSettings) = prefs.edit {
@@ -80,5 +113,10 @@ object IslandSettingsStore {
         putBoolean(IslandSettings.KEY_SWIPE_DOWN, settings.swipeDownToExpand)
         putInt(IslandSettings.KEY_COLLAPSE_SECONDS, settings.collapseSeconds)
         putBoolean(IslandSettings.KEY_SHOW_ICON, settings.showAppIcon)
+        putString(IslandSettings.KEY_CAPSULE_STYLE, settings.capsuleStyle)
+        putBoolean(IslandSettings.KEY_GLOW_ENABLED, settings.glowEnabled)
+        putFloat(IslandSettings.KEY_GLOW_INTENSITY, settings.glowIntensity)
+        putBoolean(IslandSettings.KEY_DISCRETE, settings.discreteMode)
+        putBoolean(IslandSettings.KEY_SECOND_ACTIVITY, settings.showSecondActivity)
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Info
@@ -91,6 +92,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LoggedNotification
@@ -390,7 +392,9 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
             SimItem("Navigation", Icons.Rounded.Explore, "MSG", "Navigation", "Tournez à droite dans 500 m", "🧭", "#009688"),
             SimItem("Téléchargement", Icons.Rounded.Download, "MSG", "Téléchargement", "Fichier.zip — 45 %", "⬇️", "#00BCD4"),
             SimItem("Partage", Icons.Rounded.WifiTethering, "MSG", "Point d'accès", "1 appareil connecté", "🔗", "#FF9800"),
-            SimItem("Activité", Icons.Rounded.Navigation, "MSG", "Livraison", "Arrivée dans 2 minutes", "🚗", "#9C27B0")
+            SimItem("Activité", Icons.Rounded.Navigation, "MSG", "Livraison", "Arrivée dans 2 minutes", "🚗", "#9C27B0"),
+            SimItem("Progression", Icons.Rounded.Download, "MSG", "Téléchargement", "archive.zip", "⬇️", "#4DD0E1", progress = 8),
+            SimItem("Minuteur", Icons.Rounded.Timer, "MSG", "Minuteur", "Pâtes", "⏱️", "#FFB74D", timerSeconds = 300)
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -452,7 +456,9 @@ data class SimItem(
     val title: String,
     val text: String,
     val emoji: String,
-    val color: String
+    val color: String,
+    val progress: Int? = null,
+    val timerSeconds: Int? = null
 )
 
 @Composable
@@ -468,6 +474,8 @@ fun SimButton(item: SimItem, appIcon: Bitmap, modifier: Modifier = Modifier) {
                 putExtra("color", item.color)
                 putExtra("appLabel", item.label)
                 putExtra("appIcon", appIcon)
+                item.progress?.let { putExtra("progress", it) }
+                item.timerSeconds?.let { putExtra("timerSeconds", it) }
             }
             context.sendBroadcast(intent)
         },
@@ -579,12 +587,21 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("Formats prédéfinis", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text("Capsule", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "« Encoche » épouse la caméra frontale — le format conseillé sur Pixel 8",
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            PresetChip("Punch hole", settings) { onSettingsChanged(it.copy(widthDp = 100, heightDp = 32, cornerDp = 16)) }
-            PresetChip("iPhone", settings) { onSettingsChanged(it.copy(widthDp = 126, heightDp = 37, cornerDp = 18)) }
-            PresetChip("Large", settings) { onSettingsChanged(it.copy(widthDp = 170, heightDp = 40, cornerDp = 20)) }
+            CapsuleStyle.all.forEach { style ->
+                FilterChip(
+                    selected = settings.capsuleStyle == style,
+                    onClick = { onSettingsChanged(settings.copy(capsuleStyle = style)) },
+                    label = { Text(CapsuleStyle.label(style), fontSize = 11.5.sp, maxLines = 1) }
+                )
+            }
         }
 
         Spacer(Modifier.height(24.dp))
@@ -758,6 +775,25 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
             ToggleRow("Balayer vers le bas", "Déplie l'île", settings.swipeDownToExpand) {
                 onSettingsChanged(settings.copy(swipeDownToExpand = it))
             }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            ToggleRow(
+                "Mode discret",
+                "La capsule s'illumine au lieu de s'ouvrir",
+                settings.discreteMode
+            ) { onSettingsChanged(settings.copy(discreteMode = it)) }
+            ToggleRow(
+                "Halo de notification",
+                "Anneau lumineux à l'arrivée d'un message",
+                settings.glowEnabled
+            ) { onSettingsChanged(settings.copy(glowEnabled = it)) }
+            SliderRow("Intensité du halo", settings.glowIntensity * 100f, 20f, 100f) {
+                onSettingsChanged(settings.copy(glowIntensity = it / 100f))
+            }
+            ToggleRow(
+                "Deuxième activité",
+                "Pastille détachée quand deux activités sont actives",
+                settings.showSecondActivity
+            ) { onSettingsChanged(settings.copy(showSecondActivity = it)) }
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
             SliderRow("Repli automatique", settings.collapseSeconds.toFloat(), 2f, 15f) {
                 onSettingsChanged(settings.copy(collapseSeconds = it.toInt()))

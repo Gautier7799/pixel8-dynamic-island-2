@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,6 +59,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,12 +90,15 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.ui.NovaTheme
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.max
 
 class MyLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
     private val lifecycleRegistry = LifecycleRegistry(this)
@@ -107,7 +113,7 @@ class MyLifecycleOwner : LifecycleOwner, ViewModelStoreOwner, SavedStateRegistry
     fun onDestroy() { lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY) }
 }
 
-enum class IslandMode { IDLE, EVENT_COMPACT, EVENT_EXPANDED }
+enum class IslandMode { IDLE, GLOW, EVENT_COMPACT, EVENT_EXPANDED }
 
 data class IslandEvent(
     val type: String = "MSG",
@@ -117,7 +123,9 @@ data class IslandEvent(
     val colorStr: String = "#FFFFFF",
     val pendingIntent: PendingIntent? = null,
     val appLabel: String = "Notification",
-    val appIcon: Bitmap? = null
+    val appIcon: Bitmap? = null,
+    val progress: Int? = null,
+    val timerEnd: Long? = null
 ) {
     val color: Color
         get() = try {
@@ -127,7 +135,27 @@ data class IslandEvent(
         }
 }
 
-private val NowFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+private val ClockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+
+private fun formatRemaining(millis: Long): String {
+    val total = (millis / 1000).coerceAtLeast(0)
+    return "%d:%02d".format(total / 60, total % 60)
+}
+
+/** Compact capsule dimensions per preset; AUTO hugs the camera cutout of the device. */
+private fun capsuleWidth(style: String, cutoutDp: Int): Dp = when (style) {
+    CapsuleStyle.AUTO -> max(cutoutDp + 34, 58).dp
+    CapsuleStyle.COMPACT -> 96.dp
+    CapsuleStyle.LARGE -> 170.dp
+    else -> 126.dp
+}
+
+private fun capsuleHeight(style: String, cutoutDp: Int): Dp = when (style) {
+    CapsuleStyle.AUTO -> max(cutoutDp + 16, 30).dp
+    CapsuleStyle.COMPACT -> 30.dp
+    CapsuleStyle.LARGE -> 42.dp
+    else -> 37.dp
+}
 
 /** Bars that mimic the iOS waveform shown while audio plays. */
 @Composable
@@ -154,7 +182,6 @@ fun AudioVisualizer(color: Color, barHeight: Dp = 14.dp, barWidth: Dp = 2.5.dp) 
     }
 }
 
-/** Leading app icon, or a tinted placeholder when the notification carried no icon. */
 @Composable
 private fun IslandAppIcon(event: IslandEvent, size: Dp, radius: Dp) {
     val icon = event.appIcon
@@ -177,6 +204,32 @@ private fun IslandAppIcon(event: IslandEvent, size: Dp, radius: Dp) {
     }
 }
 
+/** Thin progress track used for downloads and other long-running tasks. */
+@Composable
+private fun IslandProgress(progress: Int, accent: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth((progress.coerceIn(0, 100)) / 100f)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(accent)
+        )
+    }
+}
+
+/**
+ * The island itself.
+ *
+ * States mirror iOS: an idle capsule that hugs the camera cutout, a discreet glow when a
+ * notification lands, the split compact pill and the expanded card.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun NovaIslandContent(
@@ -184,215 +237,327 @@ fun NovaIslandContent(
     event: IslandEvent,
     settings: IslandSettings,
     accent: Color,
+    cutoutDp: Int = 0,
+    secondary: IslandEvent? = null,
     onDismiss: () -> Unit,
     onExpand: () -> Unit,
     onOpenApp: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onNextActivity: () -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxWidth = configuration.screenWidthDp.dp - 24.dp
 
-    val compactWidth = settings.widthDp.dp.coerceAtMost(maxWidth)
-    val compactHeight = settings.heightDp.dp
+    val compactWidth = capsuleWidth(settings.capsuleStyle, cutoutDp).coerceAtMost(maxWidth)
+    val compactHeight = capsuleHeight(settings.capsuleStyle, cutoutDp)
     val expandedWidth = minOf(371.dp, maxWidth)
 
-    val targetWidth = when (mode) {
-        IslandMode.EVENT_EXPANDED -> expandedWidth
-        else -> compactWidth
-    }
-    val targetHeight = when (mode) {
-        IslandMode.EVENT_EXPANDED -> 156.dp
-        else -> compactHeight
-    }
-    val targetRadius = when (mode) {
-        IslandMode.EVENT_EXPANDED -> 40.dp
-        else -> minOf(settings.cornerDp.dp, compactHeight / 2)
-    }
+    val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
+    val targetWidth = if (expanded) expandedWidth else compactWidth
+    val targetHeight = if (expanded) 156.dp else compactHeight
+    val targetRadius = if (expanded) 40.dp else minOf(compactHeight / 2, settings.cornerDp.dp)
 
     val animatedWidth by animateDpAsState(targetWidth, spring(dampingRatio = 0.78f, stiffness = 420f), label = "width")
     val animatedHeight by animateDpAsState(targetHeight, spring(dampingRatio = 0.78f, stiffness = 420f), label = "height")
     val cornerRadius by animateDpAsState(targetRadius, spring(dampingRatio = 0.78f, stiffness = 420f), label = "radius")
-    val visible by animateFloatAsState(if (isLandscape) 0f else 1f, tween(220), label = "alpha")
+    val visible by animateFloatAsState(1f, tween(200), label = "alpha")
+
+    // Three pulses on arrival, then the ring fades out: noticeable but discreet.
+    val glow = remember { Animatable(0f) }
+    LaunchedEffect(mode, event.title) {
+        if (mode == IslandMode.GLOW && settings.glowEnabled) {
+            repeat(3) {
+                glow.animateTo(1f, tween(380))
+                glow.animateTo(0.15f, tween(380))
+            }
+            glow.animateTo(0f, tween(400))
+        } else {
+            glow.snapTo(0f)
+        }
+    }
 
     val title = if (settings.privacyMode) event.appLabel else event.title.ifBlank { event.appLabel }
     val body = if (settings.privacyMode) "Contenu masqué" else event.text
 
-    Box(
-        modifier = Modifier
-            .size(animatedWidth, animatedHeight)
-            .alpha(visible)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
-            .border(0.5.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(cornerRadius))
-            .pointerInput(mode, settings) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(event.timerEnd) {
+        while (event.timerEnd != null) {
+            now = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val remaining = event.timerEnd?.let { (it - now).coerceAtLeast(0) }
+
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            modifier = Modifier
+                .size(animatedWidth, animatedHeight)
+                .alpha(visible)
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
+                .border(
+                    width = if (glow.value > 0.02f) 1.5.dp else 0.5.dp,
+                    color = if (glow.value > 0.02f) {
+                        event.color.copy(alpha = glow.value * settings.glowIntensity)
+                    } else {
+                        Color.White.copy(alpha = 0.06f)
+                    },
+                    shape = RoundedCornerShape(cornerRadius)
+                )
+                .pointerInput(mode, settings) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        when {
+                            dragAmount.y < -12f && settings.swipeUpToDismiss -> onDismiss()
+                            dragAmount.y > 12f && settings.swipeDownToExpand && mode == IslandMode.EVENT_COMPACT -> onExpand()
+                            dragAmount.x < -18f || dragAmount.x > 18f -> onNextActivity()
+                        }
+                    }
+                }
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {
+                        when (mode) {
+                            IslandMode.IDLE, IslandMode.GLOW, IslandMode.EVENT_COMPACT -> onExpand()
+                            IslandMode.EVENT_EXPANDED -> onOpenApp()
+                        }
+                    },
+                    onLongClick = onOpenSettings
+                )
+        ) {
+            // Idle / glow: only the app icon, no text.
+            AnimatedVisibility(
+                visible = mode == IslandMode.IDLE || mode == IslandMode.GLOW,
+                modifier = Modifier.align(Alignment.Center),
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(90))
+            ) {
+                if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
+                    IslandAppIcon(
+                        event,
+                        size = (compactHeight - 12.dp).coerceAtMost(18.dp),
+                        radius = 6.dp
+                    )
+                }
+            }
+
+            // Compact: leading slot (icon + title) and trailing slot (value), iOS split style.
+            AnimatedVisibility(
+                visible = mode == IslandMode.EVENT_COMPACT,
+                modifier = Modifier.align(Alignment.Center),
+                enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.94f),
+                exit = fadeOut(tween(90))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (settings.showAppIcon) {
+                        IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
+                        Spacer(Modifier.width(7.dp))
+                    }
+                    Text(
+                        text = title,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.1).sp,
+                        fontFamily = FontFamily.SansSerif,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(Modifier.weight(1f))
                     when {
-                        dragAmount.y < -12f && settings.swipeUpToDismiss -> onDismiss()
-                        dragAmount.y > 12f && settings.swipeDownToExpand && mode == IslandMode.EVENT_COMPACT -> onExpand()
+                        event.progress != null -> Text(
+                            "${event.progress}%",
+                            color = event.color,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        event.timerEnd != null -> Text(
+                            formatRemaining(remaining ?: 0L),
+                            color = event.color,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        event.type == "MUSIC" -> AudioVisualizer(color = event.color, barHeight = 11.dp)
+                        event.type == "BATTERY" -> Text(
+                            text = event.text,
+                            color = event.color,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        else -> Text(
+                            text = ClockFormat.format(Date()),
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 10.5.sp
+                        )
                     }
                 }
             }
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                enabled = !isLandscape,
-                onClick = {
-                    when (mode) {
-                        IslandMode.IDLE -> onExpand()
-                        IslandMode.EVENT_COMPACT -> onExpand()
-                        IslandMode.EVENT_EXPANDED -> onOpenApp()
-                    }
-                },
-                onLongClick = onOpenSettings
-            )
-    ) {
-        AnimatedVisibility(
-            visible = mode != IslandMode.EVENT_EXPANDED,
-            modifier = Modifier.align(Alignment.Center),
-            enter = fadeIn(tween(160)) + scaleIn(tween(160), initialScale = 0.94f),
-            exit = fadeOut(tween(90))
-        ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+
+            // Expanded card
+            AnimatedVisibility(
+                visible = expanded,
+                modifier = Modifier.fillMaxSize(),
+                enter = fadeIn(tween(240, delayMillis = 90)) + scaleIn(tween(240, delayMillis = 90), initialScale = 0.96f),
+                exit = fadeOut(tween(110))
             ) {
-                if (settings.showAppIcon) {
-                    IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(
-                    text = title,
-                    color = Color.White,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.1).sp,
-                    fontFamily = FontFamily.SansSerif,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(Modifier.weight(1f))
-                when {
-                    event.type == "MUSIC" -> AudioVisualizer(color = event.color, barHeight = 12.dp)
-                    event.type == "BATTERY" -> Text(
-                        text = event.text,
-                        color = event.color,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    else -> Text(
-                        text = NowFormat.format(Date()),
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 11.sp
-                    )
+                Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IslandAppIcon(event, size = 30.dp, radius = 9.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.2).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = when {
+                                    event.type == "MUSIC" -> "Lecture en cours"
+                                    event.progress != null -> "Téléchargement — ${event.progress}%"
+                                    event.timerEnd != null -> "Minuteur — ${formatRemaining(remaining ?: 0L)}"
+                                    else -> event.appLabel
+                                },
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f))
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onDismiss
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    when {
+                        event.progress != null -> {
+                            Text(
+                                text = body,
+                                color = Color.White.copy(alpha = 0.85f),
+                                fontSize = 12.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            IslandProgress(event.progress ?: 0, accent)
+                        }
+                        event.timerEnd != null -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = formatRemaining(remaining ?: 0L),
+                                    color = Color.White,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Light,
+                                    letterSpacing = (-0.5).sp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = body,
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    fontSize = 12.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        event.type == "MUSIC" -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                AudioVisualizer(color = event.color, barHeight = 18.dp, barWidth = 3.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = body,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 12.5.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        else -> Text(
+                            text = body,
+                            color = Color.White.copy(alpha = 0.85f),
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(Modifier.weight(1f))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(accent.copy(alpha = 0.18f))
+                                .combinedClickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = onOpenApp
+                                )
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(13.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ouvrir", color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = ClockFormat.format(Date()),
+                            color = Color.White.copy(alpha = 0.4f),
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = mode == IslandMode.EVENT_EXPANDED,
-            modifier = Modifier.fillMaxSize(),
-            enter = fadeIn(tween(240, delayMillis = 90)) + scaleIn(tween(240, delayMillis = 90), initialScale = 0.96f),
-            exit = fadeOut(tween(110))
-        ) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IslandAppIcon(event, size = 30.dp, radius = 9.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.2).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (event.type == "MUSIC") "Lecture en cours" else event.appLabel,
-                            color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 11.sp,
-                            maxLines = 1
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .combinedClickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onDismiss
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(12.dp))
-
-                if (event.type == "MUSIC") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        AudioVisualizer(color = event.color, barHeight = 18.dp, barWidth = 3.dp)
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = body,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 12.5.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else {
-                    Text(
-                        text = body,
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 13.sp,
-                        lineHeight = 17.sp,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(17.dp))
-                            .background(accent.copy(alpha = 0.18f))
-                            .combinedClickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = onOpenApp
-                            )
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Ouvrir", color = accent, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = NowFormat.format(Date()),
-                        color = Color.White.copy(alpha = 0.4f),
-                        fontSize = 11.sp
-                    )
-                }
+        // Second activity, the detached minimal dot iOS shows next to the island.
+        if (secondary != null && settings.showSecondActivity && !expanded) {
+            Box(
+                modifier = Modifier
+                    .size(compactHeight)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onNextActivity
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                IslandAppIcon(secondary, size = compactHeight - 12.dp, radius = 12.dp)
             }
         }
     }
@@ -407,12 +572,43 @@ class NovaIslandService : AccessibilityService() {
 
     private val settingsState = mutableStateOf(IslandSettings())
     private val islandModeState = mutableStateOf(IslandMode.IDLE)
-    private val currentEventState = mutableStateOf(IslandEvent())
+    private val eventsState = mutableStateOf<List<IslandEvent>>(emptyList())
+    private val currentIndexState = mutableStateOf(0)
+    private val cutoutDpState = mutableStateOf(0)
     private var screenOn = true
 
     private val handler = Handler(Looper.getMainLooper())
+
+    private val currentEvent: IslandEvent
+        get() = eventsState.value.getOrNull(currentIndexState.value) ?: IslandEvent()
+
+    private val secondaryEvent: IslandEvent?
+        get() = eventsState.value.getOrNull(currentIndexState.value + 1)
+
     private val collapseRunnable = Runnable {
         if (islandModeState.value == IslandMode.EVENT_COMPACT) islandModeState.value = IslandMode.IDLE
+    }
+
+    private val glowRunnable = Runnable {
+        if (islandModeState.value == IslandMode.GLOW) islandModeState.value = IslandMode.IDLE
+    }
+
+    /** Drives download progress and keeps timers alive while the island is on screen. */
+    private val tickRunnable = object : Runnable {
+        override fun run() {
+            val list = eventsState.value
+            val updated = list.map { event ->
+                when {
+                    event.progress != null && event.progress < 100 ->
+                        event.copy(progress = (event.progress + 4).coerceAtMost(100))
+                    else -> event
+                }
+            }
+            if (updated != list) eventsState.value = updated
+            if (updated.any { it.progress != null && it.progress < 100 }) {
+                handler.postDelayed(this, 900L)
+            }
+        }
     }
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -423,17 +619,16 @@ class NovaIslandService : AccessibilityService() {
                 val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
                 val batteryPct = if (level != -1 && scale != -1) (level * 100 / scale.toFloat()).toInt() else 100
 
-                currentEventState.value = IslandEvent(
-                    type = "BATTERY",
-                    title = "En charge",
-                    text = "$batteryPct%",
-                    icon = "⚡",
-                    colorStr = "#00E676",
-                    appLabel = "Batterie"
+                showEvent(
+                    IslandEvent(
+                        type = "BATTERY",
+                        title = "En charge",
+                        text = "$batteryPct%",
+                        icon = "⚡",
+                        colorStr = "#00E676",
+                        appLabel = "Batterie"
+                    )
                 )
-                islandModeState.value = IslandMode.EVENT_COMPACT
-                handler.removeCallbacks(collapseRunnable)
-                handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
             }
         }
     }
@@ -454,28 +649,64 @@ class NovaIslandService : AccessibilityService() {
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra<Bitmap>("appIcon")
                     }
+                    val progress = intent.getIntExtra("progress", -1).takeIf { it >= 0 }
+                    val timerSeconds = intent.getIntExtra("timerSeconds", -1)
+                        .takeIf { it > 0 }
 
-                    currentEventState.value = IslandEvent(
-                        type = intent.getStringExtra("type") ?: "MSG",
-                        title = intent.getStringExtra("title") ?: "",
-                        text = intent.getStringExtra("text") ?: "",
-                        icon = intent.getStringExtra("icon") ?: "💬",
-                        colorStr = intent.getStringExtra("color") ?: "#FFFFFF",
-                        pendingIntent = pendingIntent,
-                        appLabel = intent.getStringExtra("appLabel") ?: "Notification",
-                        appIcon = icon
+                    showEvent(
+                        IslandEvent(
+                            type = intent.getStringExtra("type") ?: "MSG",
+                            title = intent.getStringExtra("title") ?: "",
+                            text = intent.getStringExtra("text") ?: "",
+                            icon = intent.getStringExtra("icon") ?: "💬",
+                            colorStr = intent.getStringExtra("color") ?: "#FFFFFF",
+                            pendingIntent = pendingIntent,
+                            appLabel = intent.getStringExtra("appLabel") ?: "Notification",
+                            appIcon = icon,
+                            progress = progress,
+                            timerEnd = timerSeconds?.let { System.currentTimeMillis() + it * 1000L }
+                        )
                     )
-                    val settings = settingsState.value
-                    islandModeState.value = if (settings.autoExpand) IslandMode.EVENT_EXPANDED else IslandMode.EVENT_COMPACT
-                    handler.removeCallbacks(collapseRunnable)
-                    handler.postDelayed(collapseRunnable, settings.collapseSeconds * 1000L)
                 }
                 "com.novaisland.pro.CLEAR" -> {
+                    eventsState.value = emptyList()
                     islandModeState.value = IslandMode.IDLE
                     handler.removeCallbacks(collapseRunnable)
+                    handler.removeCallbacks(glowRunnable)
                 }
             }
         }
+    }
+
+    private fun showEvent(event: IslandEvent) {
+        eventsState.value = (eventsState.value + event).takeLast(3)
+        currentIndexState.value = eventsState.value.lastIndex
+        val settings = settingsState.value
+        islandModeState.value = when {
+            settings.discreteMode -> IslandMode.GLOW
+            settings.autoExpand -> IslandMode.EVENT_EXPANDED
+            else -> IslandMode.EVENT_COMPACT
+        }
+        handler.removeCallbacks(collapseRunnable)
+        handler.removeCallbacks(glowRunnable)
+        when (islandModeState.value) {
+            IslandMode.GLOW -> handler.postDelayed(glowRunnable, 4200L)
+            IslandMode.EVENT_COMPACT -> handler.postDelayed(collapseRunnable, settings.collapseSeconds * 1000L)
+            IslandMode.EVENT_EXPANDED -> handler.postDelayed(collapseRunnable, settings.collapseSeconds * 1000L)
+            else -> Unit
+        }
+        if (event.progress != null) {
+            handler.removeCallbacks(tickRunnable)
+            handler.post(tickRunnable)
+        }
+    }
+
+    private fun nextActivity() {
+        if (eventsState.value.size < 2) return
+        currentIndexState.value = (currentIndexState.value + 1) % eventsState.value.size
+        islandModeState.value = IslandMode.EVENT_COMPACT
+        handler.removeCallbacks(collapseRunnable)
+        handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -509,6 +740,21 @@ class NovaIslandService : AccessibilityService() {
         }
     }
 
+    /** Width of the camera hole in dp, so the AUTO capsule can hug it on devices like the Pixel 8. */
+    private fun readCutoutWidthDp(): Int {
+        return runCatching {
+            val density = resources.displayMetrics.density
+            @Suppress("DEPRECATION")
+            val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                windowManager.defaultDisplay.cutout
+            } else {
+                null
+            }
+            val rect = cutout?.boundingRects?.firstOrNull() ?: return 0
+            (rect.width() / density).toInt()
+        }.getOrDefault(0)
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         prefs = getSharedPreferences(IslandSettings.FILE, Context.MODE_PRIVATE)
@@ -520,6 +766,8 @@ class NovaIslandService : AccessibilityService() {
         lifecycleOwner.onResume()
 
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        cutoutDpState.value = readCutoutWidthDp()
+
         composeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(lifecycleOwner)
             setViewTreeViewModelStoreOwner(lifecycleOwner)
@@ -567,28 +815,34 @@ class NovaIslandService : AccessibilityService() {
             NovaTheme(dynamicColor = currentSettings.dynamicColor) {
                 NovaIslandContent(
                     mode = islandModeState.value,
-                    event = currentEventState.value,
+                    event = currentEvent,
                     settings = currentSettings,
                     accent = MaterialTheme.colorScheme.primary,
+                    cutoutDp = cutoutDpState.value,
+                    secondary = secondaryEvent,
                     onDismiss = {
                         islandModeState.value = IslandMode.IDLE
                         handler.removeCallbacks(collapseRunnable)
+                        handler.removeCallbacks(glowRunnable)
                     },
                     onExpand = {
-                        if (currentEventState.value.title.isBlank()) {
-                            currentEventState.value = IslandEvent(
-                                title = "NOVA Island",
-                                text = "Aucune nouvelle notification",
-                                icon = "📫",
-                                appLabel = "NOVA Island"
+                        if (currentEvent.title.isBlank()) {
+                            eventsState.value = listOf(
+                                IslandEvent(
+                                    title = "NOVA Island",
+                                    text = "Aucune nouvelle notification",
+                                    icon = "📫",
+                                    appLabel = "NOVA Island"
+                                )
                             )
+                            currentIndexState.value = 0
                         }
                         islandModeState.value = IslandMode.EVENT_EXPANDED
                         handler.removeCallbacks(collapseRunnable)
                         handler.postDelayed(collapseRunnable, currentSettings.collapseSeconds * 1000L)
                     },
                     onOpenApp = {
-                        runCatching { currentEventState.value.pendingIntent?.send() }
+                        runCatching { currentEvent.pendingIntent?.send() }
                         islandModeState.value = IslandMode.IDLE
                         handler.removeCallbacks(collapseRunnable)
                     },
@@ -599,7 +853,8 @@ class NovaIslandService : AccessibilityService() {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                         }
                         context.startActivity(intent)
-                    }
+                    },
+                    onNextActivity = { nextActivity() }
                 )
             }
         }
@@ -615,6 +870,7 @@ class NovaIslandService : AccessibilityService() {
         runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(screenReceiver) }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        handler.removeCallbacksAndMessages(null)
         lifecycleOwner.onDestroy()
         if (::composeView.isInitialized) windowManager.removeView(composeView)
     }
