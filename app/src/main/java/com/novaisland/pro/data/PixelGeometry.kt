@@ -37,7 +37,7 @@ object PixelGeometry {
 
         return IslandGeometry(
             xDp = (cutoutCenterXDp - screenCenterXDp).toInt(),
-            yDp = capsuleTopDp.toInt()
+            yDp = capsuleTopDp.coerceAtLeast(0f).toInt()
         )
     }
 }
