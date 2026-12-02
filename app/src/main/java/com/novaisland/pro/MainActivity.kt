@@ -789,44 +789,108 @@ fun SettingsScreen(
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
-        Text(tr("Réglages"), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
-        Text(tr("Tout est stocké sur votre appareil"),
+        Text(tr("Centre de contrôle"), fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+        Text(
+            tr("Personnalisez l'île et contrôlez son fonctionnement"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 18.dp)
+            modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
         )
 
-        SectionLabel("Apparence")
-        SettingRow(Icons.Rounded.Palette, "Couleurs, opacité et forme", "Material You et palette de l'île") {
-            onOpen(SubScreen.APPEARANCE)
-        }
-        SettingRow(Icons.Rounded.Notifications, "Historique des notifications", "Conservé localement, jamais envoyé") {
-            onOpen(SubScreen.HISTORY)
-        }
-        SettingRow(
-            Icons.Rounded.Apps,
-            "Applications autorisées",
-            "Choisissez ce qui a le droit d'apparaître dans la capsule"
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            onOpen(SubScreen.APPS)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier.size(48.dp).background(
+                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.09f),
+                        RoundedCornerShape(16.dp)
+                    ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Rounded.Tune, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(24.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (settings.enabled) tr("NOVA ISLAND est activée") else tr("NOVA ISLAND est désactivée"),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        if (accessibilityOn && notificationsOn) tr("Les accès essentiels sont prêts")
+                        else tr("Terminez la configuration des accès système"),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                        modifier = Modifier.padding(top = 3.dp)
+                    )
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        if (settings.enabled && accessibilityOn && notificationsOn) "ON" else "SETUP",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+            }
         }
 
-        Spacer(Modifier.height(18.dp))
-        SectionLabel("Comportement")
-        SettingRow(Icons.Rounded.Swipe, "Gestes et temporisation", "Balayages, expansion automatique") {
+        Spacer(Modifier.height(16.dp))
+        SettingsGroupCard("Accès rapides", "Les réglages les plus utilisés") {
+            ToggleRow("Activer l'île", "Afficher ou masquer complètement la capsule", settings.enabled) {
+                onSettingsChanged(settings.copy(enabled = it))
+            }
+            ToggleRow("Déplier automatiquement", "Ouvrir la vue détaillée à l'arrivée d'une activité", settings.autoExpand) {
+                onSettingsChanged(settings.copy(autoExpand = it))
+            }
+            ToggleRow("Mode privé", "Masquer le contenu sensible des notifications", settings.privacyMode) {
+                onSettingsChanged(settings.copy(privacyMode = it))
+            }
+            ToggleRow("Masquer en paysage", "Éviter de recouvrir les vidéos et les jeux", settings.hideInLandscape) {
+                onSettingsChanged(settings.copy(hideInLandscape = it))
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+        SectionLabel("Personnalisation")
+        SettingRow(Icons.Rounded.Palette, "Apparence et couleurs", "Opacité, Material You et finitions visuelles") {
+            onOpen(SubScreen.APPEARANCE)
+        }
+        SettingRow(Icons.Rounded.Swipe, "Comportement et activités", "Gestes, durée, widgets et affichage") {
             onOpen(SubScreen.BEHAVIORS)
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("Gestion")
+        SettingRow(Icons.Rounded.Apps, "Applications autorisées", "Choisir les applications qui peuvent apparaître") {
+            onOpen(SubScreen.APPS)
+        }
+        SettingRow(Icons.Rounded.Notifications, "Historique des notifications", "Données conservées uniquement sur cet appareil") {
+            onOpen(SubScreen.HISTORY)
         }
         SettingRow(
             Icons.Rounded.Security,
             "Permissions système",
-            if (accessibilityOn && notificationsOn) "Tout est accordé" else "Action requise"
+            if (accessibilityOn && notificationsOn) "Accès à l'accessibilité et aux notifications accordé"
+            else "Vérifier les accès nécessaires"
         ) {
             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
-        Spacer(Modifier.height(18.dp))
-        SectionLabel("À propos")
-        SettingRow(Icons.Rounded.Info, "NOVA ISLAND Pro", "Version 3.1 • Material You") {
+        Spacer(Modifier.height(16.dp))
+        SectionLabel("Application")
+        SettingRow(Icons.Rounded.Info, "À propos de NOVA ISLAND", "Version, informations et dépôt du projet") {
             onOpen(SubScreen.ABOUT)
         }
         Spacer(Modifier.height(32.dp))
@@ -871,48 +935,105 @@ private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onCli
 }
 
 @Composable
-fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -> Unit) {
+private fun SettingsGroupCard(
+    title: String,
+    description: String? = null,
+    content: @Composable () -> Unit
+) {
     Card(
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        shape = RoundedCornerShape(24.dp)
+        shape = RoundedCornerShape(22.dp)
     ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (description != null) {
+                Text(
+                    description,
+                    fontSize = 11.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 3.dp, bottom = 7.dp)
+                )
+            } else {
+                Spacer(Modifier.height(5.dp))
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsHint(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                Icons.Rounded.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(9.dp))
+            Text(
+                text,
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+        SettingsGroupCard("Couleurs et identité", "Définissez l'apparence générale de l'île") {
+            ToggleRow(
+                "Material You",
+                if (supportsDynamicColor()) "Adapter les couleurs à votre fond d'écran"
+                else "Couleurs dynamiques non prises en charge sur Android ${Build.VERSION.RELEASE}",
+                settings.dynamicColor
+            ) { onSettingsChanged(settings.copy(dynamicColor = it)) }
             SliderRow("Opacité", settings.opacity * 100f, 35f, 100f) {
                 onSettingsChanged(settings.copy(opacity = it / 100f))
             }
-            ToggleRow(
-                "Material You",
-                if (supportsDynamicColor()) "Couleurs extraites du fond d'écran"
-                else "Non pris en charge sur Android ${Build.VERSION.RELEASE}",
-                settings.dynamicColor
-            ) { onSettingsChanged(settings.copy(dynamicColor = it)) }
-            ToggleRow("Masquer le contenu", "Affiche seulement le nom de l'application", settings.privacyMode) {
-                onSettingsChanged(settings.copy(privacyMode = it))
-            }
-            ToggleRow("Icône de l'application", "Affiche l'icône réelle à gauche de l'île", settings.showAppIcon) {
+            ToggleRow("Icône de l'application", "Afficher l'icône réelle de l'application émettrice", settings.showAppIcon) {
                 onSettingsChanged(settings.copy(showAppIcon = it))
             }
+            ToggleRow("Mode privé", "Remplacer le texte des notifications par une information neutre", settings.privacyMode) {
+                onSettingsChanged(settings.copy(privacyMode = it))
+            }
+        }
+
+        SettingsGroupCard("Finitions visuelles", "Effets subtils pour conserver une interface lisible") {
             ToggleRow(
                 "Flou derrière l'île",
-                "Flou d'arrière-plan, seulement quand la carte est dépliée",
+                "Activer le flou lorsque la carte est développée",
                 settings.blurBehind
             ) { onSettingsChanged(settings.copy(blurBehind = it)) }
             ToggleRow(
-                "Dégradé",
-                "La couleur de l'activité teinte le bas de l'île",
+                "Dégradé dynamique",
+                "Nuancer le fond selon la couleur de l'activité",
                 settings.gradient
             ) { onSettingsChanged(settings.copy(gradient = it)) }
             ToggleRow(
-                "Contour",
-                "Un liseré aux couleurs de l'activité",
+                "Contour lumineux",
+                "Ajouter un liseré discret autour de l'île",
                 settings.outline
             ) { onSettingsChanged(settings.copy(outline = it)) }
             ToggleRow(
-                "Ombre",
-                "Une ombre portée sous l'île",
+                "Ombre portée",
+                "Renforcer légèrement la séparation avec le contenu",
                 settings.shadow
             ) { onSettingsChanged(settings.copy(shadow = it)) }
         }
+
+        SettingsHint("Les effets visuels restent désactivables individuellement. Le flou est désactivé par défaut afin de préserver la fluidité et l'autonomie.")
     }
 }
 
@@ -982,154 +1103,109 @@ private val durationRows = listOf(
 
 @Composable
 fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-        shape = RoundedCornerShape(24.dp)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            ToggleRow("Déplier automatiquement", "Ouvre la carte complète à chaque notification", settings.autoExpand) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+        SettingsGroupCard("Gestes et interactions", "Choisissez comment l'île réagit à vos actions") {
+            ToggleRow("Déplier automatiquement", "Ouvrir la carte complète à chaque nouvelle notification", settings.autoExpand) {
                 onSettingsChanged(settings.copy(autoExpand = it))
             }
-            ToggleRow("Masquer l'écran verrouillé", "L'île disparaît quand l'écran est éteint", settings.hideOnLockScreen) {
-                onSettingsChanged(settings.copy(hideOnLockScreen = it))
+            ToggleRow("Appui : ouvrir l'application", "Ouvrir l'application source au toucher", settings.tapOpensApp) {
+                onSettingsChanged(settings.copy(tapOpensApp = it))
             }
-            ToggleRow("Balayer vers le haut", "Ferme l'île", settings.swipeUpToDismiss) {
+            ToggleRow("Balayer vers le haut", "Fermer l'activité affichée", settings.swipeUpToDismiss) {
                 onSettingsChanged(settings.copy(swipeUpToDismiss = it))
             }
-            ToggleRow("Balayer vers le bas", "Déplie l'île", settings.swipeDownToExpand) {
+            ToggleRow("Balayer vers le bas", "Développer la carte de l'activité", settings.swipeDownToExpand) {
                 onSettingsChanged(settings.copy(swipeDownToExpand = it))
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            ToggleRow(
-                "Activer l'île",
-                "Désactivez pour masquer complètement la capsule",
-                settings.enabled
-            ) { onSettingsChanged(settings.copy(enabled = it)) }
-            ToggleRow(
-                "Activité sur l'écran de verrouillage",
-                "Afficher l'activité en cours sur l'écran de verrouillage",
-                settings.lockActivity
-            ) { onSettingsChanged(settings.copy(lockActivity = it)) }
-            ToggleRow(
-                "Ne pas répéter l'notification",
-                "Efface l'notification d'origine une fois affichée dans l'île",
-                settings.silenceNotifications
-            ) { onSettingsChanged(settings.copy(silenceNotifications = it)) }
-            ToggleRow(
-                "Masquer en mode paysage",
-                "La capsule disparaît pendant une vidéo ou un jeu",
-                settings.hideInLandscape
-            ) { onSettingsChanged(settings.copy(hideInLandscape = it)) }
-            ToggleRow(
-                "Indicateurs système",
-                "Chargement, réseau et état de l'appareil",
-                settings.systemIndicators
-            ) { onSettingsChanged(settings.copy(systemIndicators = it)) }
-            ToggleRow(
-                "Appui sur l'île au repos",
-                "Verrouille l'écran au lieu de déplier l'île",
-                settings.idleTapLocks
-            ) { onSettingsChanged(settings.copy(idleTapLocks = it)) }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            ToggleRow(
-                "Mode discret",
-                "La capsule s'illumine au lieu de s'ouvrir",
-                settings.discreteMode
-            ) { onSettingsChanged(settings.copy(discreteMode = it)) }
-            ToggleRow(
-                "Halo de notification",
-                "Anneau lumineux à l'arrivée d'un message",
-                settings.glowEnabled
-            ) { onSettingsChanged(settings.copy(glowEnabled = it)) }
-            SliderRow("Intensité du halo", settings.glowIntensity * 100f, 20f, 100f) {
-                onSettingsChanged(settings.copy(glowIntensity = it / 100f))
-            }
-            ToggleRow(
-                "Appui = ouvrir l'application",
-                "Sinon l'appui déplie la carte",
-                settings.tapOpensApp
-            ) { onSettingsChanged(settings.copy(tapOpensApp = it)) }
-            ToggleRow(
-                "Répondre depuis l'île",
-                "Champ de réponse directe quand l'application le permet",
-                settings.enableReply
-            ) { onSettingsChanged(settings.copy(enableReply = it)) }
-            ToggleRow(
-                "Rejeter annule la notification",
-                "Balayer l'île efface aussi la notification système",
-                settings.dismissCancelsNotification
-            ) { onSettingsChanged(settings.copy(dismissCancelsNotification = it)) }
-            ToggleRow(
-                "Deuxième activité",
-                "Pastille détachée quand deux activités sont actives",
-                settings.showSecondActivity
-            ) { onSettingsChanged(settings.copy(showSecondActivity = it)) }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
             SliderRow("Repli automatique", settings.collapseSeconds.toFloat(), 2f, 15f) {
                 onSettingsChanged(settings.copy(collapseSeconds = it.toInt()))
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            Text(tr("Widgets de l'île"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(
-                tr("Petites informations affichées de part et d'autre de la caméra quand l'île est au repos"),
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+        }
+
+        SettingsGroupCard("Visibilité et activités", "Contrôlez les endroits et les événements affichés") {
+            ToggleRow("Activer l'île", "Afficher ou masquer complètement la capsule", settings.enabled) {
+                onSettingsChanged(settings.copy(enabled = it))
+            }
+            ToggleRow("Activité sur l'écran verrouillé", "Autoriser l'affichage lorsque l'écran est verrouillé", settings.lockActivity) {
+                onSettingsChanged(settings.copy(lockActivity = it))
+            }
+            ToggleRow("Masquer lorsque l'écran est éteint", "Ne pas afficher l'île pendant la veille", settings.hideOnLockScreen) {
+                onSettingsChanged(settings.copy(hideOnLockScreen = it))
+            }
+            ToggleRow("Masquer en mode paysage", "Éviter les recouvrements pendant les vidéos et les jeux", settings.hideInLandscape) {
+                onSettingsChanged(settings.copy(hideInLandscape = it))
+            }
+            ToggleRow("Deuxième activité", "Afficher une pastille secondaire lorsqu'une autre activité est active", settings.showSecondActivity) {
+                onSettingsChanged(settings.copy(showSecondActivity = it))
+            }
+            ToggleRow("Indicateurs système", "Afficher les informations système prises en charge", settings.systemIndicators) {
+                onSettingsChanged(settings.copy(systemIndicators = it))
+            }
+            ToggleRow("Appui au repos : verrouiller", "Verrouiller l'écran lorsque l'île est inactive", settings.idleTapLocks) {
+                onSettingsChanged(settings.copy(idleTapLocks = it))
+            }
+        }
+
+        SettingsGroupCard("Notifications et confidentialité", "Gérez les actions et le contenu des notifications") {
+            ToggleRow("Réponse rapide", "Autoriser la réponse depuis l'île lorsque l'application le permet", settings.enableReply) {
+                onSettingsChanged(settings.copy(enableReply = it))
+            }
+            ToggleRow("Rejeter annule la notification", "Supprimer aussi la notification système au balayage", settings.dismissCancelsNotification) {
+                onSettingsChanged(settings.copy(dismissCancelsNotification = it))
+            }
+            ToggleRow("Ne pas répéter la notification", "Effacer la notification d'origine après son affichage dans l'île", settings.silenceNotifications) {
+                onSettingsChanged(settings.copy(silenceNotifications = it))
+            }
+            ToggleRow("Mode discret", "Réduire l'ouverture et privilégier un signal visuel", settings.discreteMode) {
+                onSettingsChanged(settings.copy(discreteMode = it))
+            }
+        }
+
+        SettingsGroupCard("Halo et alertes", "Personnalisez le signal lumineux à l'arrivée d'une activité") {
+            ToggleRow("Halo de notification", "Afficher un halo coloré lors d'un nouvel événement", settings.glowEnabled) {
+                onSettingsChanged(settings.copy(glowEnabled = it))
+            }
+            SliderRow("Intensité du halo", settings.glowIntensity * 100f, 20f, 100f) {
+                onSettingsChanged(settings.copy(glowIntensity = it / 100f))
+            }
+        }
+
+        SettingsGroupCard("Widgets au repos", "Informations discrètes affichées autour de la caméra") {
             IslandWidget.values().forEach { widget ->
-                ToggleRow(
-                    widget.label,
-                    widget.hint,
-                    settings.widgets.contains(widget.key)
-                ) {
+                ToggleRow(widget.label, widget.hint, settings.widgets.contains(widget.key)) { enabled ->
                     onSettingsChanged(
                         settings.copy(
-                            widgets = if (it) settings.widgets + widget.key
+                            widgets = if (enabled) settings.widgets + widget.key
                             else settings.widgets - widget.key
                         )
                     )
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            Text(tr("Durée par activité"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(
-                tr("Chaque type suit le repli automatique tant que vous ne le réglez pas"),
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+        }
+
+        SettingsGroupCard("Durée par activité", "Définissez un délai propre à chaque catégorie. Auto reprend le délai général.") {
             durationRows.forEach { (key, label) ->
                 val value = settings.durations[key] ?: EventDurations.GLOBAL
                 SliderRow(
-                    "$label — " + if (value == 0) {
-                        tr("auto") + " (${settings.collapseSeconds} s)"
-                    } else {
-                        "$value s"
-                    },
+                    "$label — " + if (value == 0) tr("Auto") + " (${settings.collapseSeconds} s)" else "$value s",
                     value.toFloat(),
                     0f,
                     15f
                 ) {
-                    onSettingsChanged(
-                        settings.copy(durations = settings.durations + (key to it.toInt()))
-                    )
+                    onSettingsChanged(settings.copy(durations = settings.durations + (key to it.toInt())))
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            Text(tr("Style des événements système"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(
-                tr("Icône et couleur de chaque événement, appliquées dans l'île et dans le labo"),
-                fontSize = 11.5.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
+        }
+
+        SettingsGroupCard("Style des événements système", "Choisissez l'icône et la couleur utilisées pour chaque événement") {
             SystemEvent.values().forEach { event ->
                 EventStyleRow(event, settings.eventStyles) {
                     onSettingsChanged(settings.copy(eventStyles = it))
                 }
             }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
-            Text(tr("Confidentialité et barre d'état"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+        }
+
+        SettingsGroupCard("Compatibilité système", "Certaines fonctions avancées nécessitent Shizuku") {
             var shizuku by remember { mutableStateOf(ShizukuBridge.isInstalled() to ShizukuBridge.hasPermission()) }
             LaunchedEffect(Unit) {
                 while (true) {
@@ -1139,38 +1215,29 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
             }
             Text(
                 when {
-                    !shizuku.first -> tr("Shizuku n'est pas installé : ces deux options restent inactives")
-                    !shizuku.second -> tr("Accès Shizuku non accordé")
-                    else -> tr("Shizuku prêt")
+                    !shizuku.first -> tr("Shizuku n'est pas installé")
+                    !shizuku.second -> tr("Shizuku est installé, mais son accès n'est pas accordé")
+                    else -> tr("Shizuku est prêt")
                 },
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(bottom = 4.dp)
+                modifier = Modifier.padding(vertical = 5.dp)
             )
             if (shizuku.first && !shizuku.second) {
                 OutlinedButton(
                     onClick = { ShizukuBridge.requestPermission(101) },
-                    modifier = Modifier.padding(bottom = 6.dp)
-                ) { Text(tr("Accorder l'accès")) }
+                    modifier = Modifier.padding(vertical = 4.dp)
+                ) { Text(tr("Accorder l'accès Shizuku")) }
             }
             ToggleRow(
-                tr("Points de confidentialité"),
-                tr("Affiche un point quand la caméra ou le micro est utilisé"),
+                "Points de confidentialité",
+                "Afficher un indicateur lorsque la caméra ou le microphone est utilisé",
                 settings.privacyDots
             ) { onSettingsChanged(settings.copy(privacyDots = it)) }
-            Text(
-                tr("La barre d'état n'est jamais modifiée : sur Pixel 8 elle garde son heure et son indicateur réseau"),
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(tr("L'île se replie après ${settings.collapseSeconds} secondes"),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            SettingsHint("La barre d'état du Pixel 8 est préservée. Les options nécessitant Shizuku restent indisponibles tant que l'autorisation n'est pas accordée.")
         }
     }
 }
-
 
 @Composable
 fun AppsScreen(prefs: SharedPreferences) {
