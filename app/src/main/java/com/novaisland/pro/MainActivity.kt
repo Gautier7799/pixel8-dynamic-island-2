@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -225,7 +226,7 @@ fun MainScreen(
                     Header(running = running)
                     Box(modifier = Modifier.weight(1f)) {
                         when (selectedTab) {
-                            0 -> StudioScreen(accessibilityOn, notificationsOn, batteryOk)
+                            0 -> StudioScreen(accessibilityOn, notificationsOn, batteryOk, settings)
                             1 -> LayoutScreen(settings, onSettingsChanged)
                             else -> SettingsScreen(
                                 accessibilityOn = accessibilityOn,
@@ -328,7 +329,12 @@ private fun SubHeader(title: String, onBack: () -> Unit, content: @Composable ()
 }
 
 @Composable
-fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: Boolean) {
+fun StudioScreen(
+    accessibilityOn: Boolean,
+    notificationsOn: Boolean,
+    batteryOk: Boolean,
+    settings: IslandSettings
+) {
     val context = LocalContext.current
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
@@ -386,16 +392,31 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
         Text(tr("Testez chaque mode de l'île en un geste"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 14.dp)
+            modifier = Modifier.padding(bottom = if (accessibilityOn) 14.dp else 4.dp)
         )
+        if (!accessibilityOn) {
+            Text(
+                tr("Service d'accessibilité inactif : les tests ne s'afficheront pas"),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+        } else if (!settings.enabled) {
+            Text(
+                tr("L'île est désactivée dans les réglages : activez-la pour voir les tests"),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
+        }
 
         val icon = remember { appIconBitmap(context) }
         val simItems = listOf(
             SimItem("Musique", Icons.Rounded.MusicNote, "MUSIC", "Starboy", "The Weeknd", "🎵", "#FF4081"),
-            SimItem("Appel", Icons.Rounded.Call, "MSG", "Appel entrant", "Maman", "📞", "#4CAF50"),
+            SimItem("Appel", Icons.Rounded.Call, "CALL", "Appel entrant", "Maman", "📞", "#34C759"),
             SimItem("Message", Icons.Rounded.Notifications, "MSG", "Nouveau message", "Salut, tu es disponible ?", "💬", "#2196F3"),
             SimItem("Batterie", Icons.Rounded.BatteryChargingFull, "BATTERY", "En charge", "85%", "⚡", "#00E676"),
-            SimItem("Navigation", Icons.Rounded.Explore, "MSG", "Navigation", "Tournez à droite dans 500 m", "🧭", "#009688"),
+            SimItem("Navigation", Icons.Rounded.Explore, "NAV", "Navigation", "Tournez à droite dans 500 m", "🧭", "#0A84FF"),
             SimItem("Téléchargement", Icons.Rounded.Download, "MSG", "Téléchargement", "Fichier.zip — 45 %", "⬇️", "#00BCD4"),
             SimItem("Partage", Icons.Rounded.WifiTethering, "MSG", "Point d'accès", "1 appareil connecté", "🔗", "#FF9800"),
             SimItem("Activité", Icons.Rounded.Navigation, "MSG", "Livraison", "Arrivée dans 2 minutes", "🚗", "#9C27B0"),
@@ -485,6 +506,10 @@ fun SimButton(item: SimItem, appIcon: Bitmap, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Card(
         modifier = modifier.height(62.dp).clickable {
+            if (!IslandBus.isConnected) {
+                Toast.makeText(context, tr("Activez le service d'accessibilité pour voir l'île"), Toast.LENGTH_SHORT).show()
+                return@clickable
+            }
             IslandBus.post(
                 IslandEvent(
                     type = item.type,
@@ -495,7 +520,9 @@ fun SimButton(item: SimItem, appIcon: Bitmap, modifier: Modifier = Modifier) {
                     appLabel = item.label,
                     appIcon = appIcon,
                     progress = item.progress,
-                    timerEnd = item.timerSeconds?.let { System.currentTimeMillis() + it * 1000L }
+                    timerEnd = item.timerSeconds?.let { System.currentTimeMillis() + it * 1000L },
+                    isCall = item.type == "CALL",
+                    callStart = if (item.type == "CALL") System.currentTimeMillis() else null
                 )
             )
         },

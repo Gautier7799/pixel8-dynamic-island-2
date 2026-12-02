@@ -108,6 +108,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandPriority
+import com.novaisland.pro.data.IslandQueue
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
@@ -984,9 +985,8 @@ class NovaIslandService : AccessibilityService() {
                 }
             }
             if (updated != list) eventsState.value = updated
-            if (updated.any { it.progress != null && it.progress < 100 }) {
-                handler.postDelayed(this, 900L)
-            }
+            val running = updated.any { it.progress != null && it.progress < 100 }
+            if (running && islandModeState.value != IslandMode.IDLE) handler.postDelayed(this, 900L)
         }
     }
 
@@ -1091,8 +1091,7 @@ class NovaIslandService : AccessibilityService() {
             putString(IslandSettings.KEY_LAST_EVENT_TYPE, event.type)
             putString(IslandSettings.KEY_LAST_EVENT_APP, event.appLabel)
         }
-        // Highest rank first, newest first inside the same rank.
-        eventsState.value = IslandPriority.sort(eventsState.value + event) { it.priority }.take(3)
+        eventsState.value = IslandQueue.merge(eventsState.value, event)
         currentIndexState.value = 0
         val settings = settingsState.value
         setMode(when {
@@ -1102,6 +1101,7 @@ class NovaIslandService : AccessibilityService() {
             else -> IslandMode.EVENT_COMPACT
         })
         refreshSuggestions(event.packageName)
+        applyVisibility()
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
         when (islandModeState.value) {
@@ -1196,6 +1196,7 @@ class NovaIslandService : AccessibilityService() {
         setMode(IslandMode.IDLE)
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
+        handler.removeCallbacks(tickRunnable)
         LockScreenBridge.clear(this)
     }
 

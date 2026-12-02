@@ -24,7 +24,10 @@ object IslandPriority {
         else -> MESSAGE
     }
 
-    /** Newest first inside the same rank, highest rank first overall. */
+    /**
+     * Highest rank first. The sort is stable, so a rank keeps the order the caller gave it: pass the
+     * newest activity first to keep the group in time order.
+     */
     fun <T> sort(items: List<T>, rank: (T) -> Int): List<T> = items.sortedByDescending(rank)
 
     fun keepTop(items: List<Int>, max: Int): List<Int> =

@@ -18,6 +18,10 @@ object IslandBus {
     private val clearListeners = CopyOnWriteArrayList<() -> Unit>()
     private val cancelListeners = CopyOnWriteArrayList<(String) -> Unit>()
 
+    /** True while the overlay service is attached, i.e. while posted events can be shown. */
+    val isConnected: Boolean
+        get() = eventListeners.isNotEmpty()
+
     fun onEvent(listener: (IslandEvent) -> Unit) {
         eventListeners.addIfAbsent(listener)
     }
