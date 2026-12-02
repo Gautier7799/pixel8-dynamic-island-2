@@ -19,6 +19,9 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
@@ -37,6 +40,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -475,13 +479,17 @@ fun NovaIslandContent(
     val stale = event.staleAt?.let { now >= it } ?: false
     val staleAlpha by animateFloatAsState(if (stale) 0.55f else 1f, tween(400), label = "stale")
 
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // Second activity, the detached minimal dot iOS shows next to the island. It scales down
         // from the pill's size, so the eye reads it as leaving the island rather than popping in.
         val bubbleEvent = secondary?.takeIf { secondActivityShown }
         AnimatedVisibility(
             visible = bubbleEvent != null,
             enter = fadeIn(animationSpec = tween(if (animationsEnabled) 140 else 0)) +
+                slideInHorizontally(
+                    initialOffsetX = { -it / 3 },
+                    animationSpec = tween(if (animationsEnabled) 180 else 0)
+                ) +
                 scaleIn(
                     initialScale = if (animationsEnabled) BUBBLE_SCALE else 1f,
                     animationSpec = spring(dampingRatio = 0.38f, stiffness = 300f)
@@ -611,6 +619,7 @@ fun NovaIslandContent(
                 onOpenPackage = onOpenPackage,
                 cutoutWidth = compactWidth,
                 minimalOnly = minimalOnly,
+                narrowBar = capsuleMetrics.narrowBar,
                 compactAlpha = compactAlpha,
                 widgetValues = widgetValues,
                 privacy = privacy
@@ -642,6 +651,7 @@ private fun CapsuleBody(
     onOpenPackage: (String) -> Unit,
     cutoutWidth: Dp = 0.dp,
     minimalOnly: Boolean = false,
+    narrowBar: Boolean = false,
     compactAlpha: Float = 1f,
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
@@ -738,7 +748,8 @@ private fun CapsuleBody(
                             IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
                             Spacer(Modifier.width(7.dp))
                         }
-                        Text(
+                        // Limited-width presentation: an icon and a value, no title.
+                        if (!narrowBar) Text(
                             text = title,
                             color = Color.White,
                             fontSize = 12.sp,
@@ -1287,16 +1298,41 @@ class NovaIslandService : AccessibilityService() {
         }
     }
 
+    /**
+     * ActivityKit's AlertConfiguration: a short tap when a new activity takes the capsule. Updates to
+     * an activity already on screen stay silent, like an update without an alert configuration.
+     */
+    private fun alertForNewActivity() {
+        val hapticsOn = android.provider.Settings.System.getInt(
+            contentResolver,
+            android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED,
+            1
+        ) == 1
+        if (!hapticsOn) return
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Vibrator::class.java)
+        } ?: return
+        if (!vibrator.hasVibrator()) return
+        runCatching {
+            vibrator.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+
     private fun showEvent(event: IslandEvent) {
         IslandSettingsStore.diagnostics(this).edit {
             putLong(IslandSettings.KEY_LAST_EVENT_TS, System.currentTimeMillis())
             putString(IslandSettings.KEY_LAST_EVENT_TYPE, event.type)
             putString(IslandSettings.KEY_LAST_EVENT_APP, event.appLabel)
         }
+        val isNewActivity = eventsState.value.none { IslandQueue.identity(it) == IslandQueue.identity(event) }
         eventsState.value = IslandExpiry.prune(
             System.currentTimeMillis(),
             IslandQueue.merge(eventsState.value, event)
         )
+        if (isNewActivity) alertForNewActivity()
         currentIndexState.value = 0
         persistQueue()
         val settings = settingsState.value
