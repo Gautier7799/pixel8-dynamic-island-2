@@ -801,7 +801,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                 }
                 ToggleRow(
                     tr("Aligner sur le poinçon"),
-                    tr("Pixel 8 : la capsule entoure le trou photo, son contenu passe sous la barre d'état"),
+                    tr("Pixel 8 : la capsule se centre sur le trou photo, au niveau de la barre d'état"),
                     settings.autoAlign
                 ) { onSettingsChanged(settings.copy(autoAlign = it)) }
                 if (!settings.autoAlign) {
@@ -1212,7 +1212,7 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                 settings.privacyDots
             ) { onSettingsChanged(settings.copy(privacyDots = it)) }
             Text(
-                tr("La barre d'état n'est jamais modifiée : sur Pixel 8 elle reste intacte, avec son heure et sa batterie"),
+                tr("La barre d'état n'est jamais modifiée : sur Pixel 8 elle garde son heure et son indicateur réseau"),
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

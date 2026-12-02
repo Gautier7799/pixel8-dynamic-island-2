@@ -334,36 +334,22 @@ fun NovaIslandContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxWidth = configuration.screenWidthDp.dp - 24.dp
 
-    // The punch hole stays inside the capsule with a ring of black around it, and the content
-    // always sits below the hole: on a Pixel 8 the status bar cannot be covered, so nothing is
-    // ever drawn beside the hole where the clock and the network icons live.
-    val holeDp = cutoutDp.dp
-    val auto = settings.capsuleStyle == CapsuleStyle.AUTO
-    val holeInset = if (auto) holeDp + PixelGeometry.RING_DP.dp else 0.dp
-    val holeMinWidth = if (auto) holeDp + PixelGeometry.RING_DP.dp * 2 else 0.dp
-    val strip = IslandWidgets.enabled(settings)
-
-    val tinyWidth = if (auto) {
-        maxOf(holeMinWidth, (strip.size * 34).dp).coerceAtMost(maxWidth)
-    } else {
-        capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
+    val tinyWidth = capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
+    val tinyHeight = capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
+    val barWidth = when (settings.capsuleStyle) {
+        CapsuleStyle.LARGE -> 200.dp
+        CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
+        else -> minOf(240.dp, maxWidth)
     }
-    val tinyHeight = if (auto) {
-        holeInset + (if (strip.isEmpty()) 0.dp else 26.dp)
-    } else {
-        capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
-    }
-    val barWidth = maxOf(
-        holeMinWidth,
-        when (settings.capsuleStyle) {
-            CapsuleStyle.LARGE -> 200.dp
-            CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
-            else -> minOf(240.dp, maxWidth)
-        }
-    )
-    val barHeight = holeInset + maxOf(if (auto) 0.dp else tinyHeight, 30.dp)
+    val barHeight = maxOf(tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
+    val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
+        IslandWidgets.enabled(settings)
+    } else {
+        emptyList()
+    }
+    val idleWidgetsWidth = ((idleWidgets.size + if (privacy.active) 1 else 0) * 34).dp
     val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
@@ -393,6 +379,7 @@ fun NovaIslandContent(
     val baseWidth by animateDpAsState(
         when {
             mode == IslandMode.EVENT_COMPACT -> barWidth
+            idleWidgets.isNotEmpty() || privacy.active -> compactWidth + idleWidgetsWidth
             else -> compactWidth
         },
         spring(dampingRatio = 0.8f, stiffness = 400f),
@@ -405,7 +392,7 @@ fun NovaIslandContent(
     )
     val barRadius = minOf(baseHeight / 2, settings.cornerDp.dp)
     val animatedWidth = baseWidth + (expandedWidth - baseWidth) * expand.value
-    val animatedHeight = baseHeight + (holeInset + Metrics.cardHeight - baseHeight) * expand.value
+    val animatedHeight = baseHeight + (Metrics.cardHeight - baseHeight) * expand.value
     val cornerRadius = barRadius + (Metrics.cardRadius - barRadius) * expand.value
     val visible by animateFloatAsState(1f, tween(200), label = "alpha")
 
@@ -544,7 +531,7 @@ fun NovaIslandContent(
                 activityCount = activityCount,
                 suggestions = suggestions,
                 onOpenPackage = onOpenPackage,
-                holeInset = holeInset,
+                cutoutWidth = compactWidth,
                 widgetValues = widgetValues,
                 privacy = privacy
             )
@@ -555,7 +542,6 @@ fun NovaIslandContent(
         if (secondary != null && settings.showSecondActivity && !expanded) {
             Box(
                 modifier = Modifier
-                    .padding(top = holeInset)
                     .size(compactHeight)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
@@ -592,10 +578,15 @@ private fun CapsuleBody(
     activityCount: Int,
     suggestions: List<Pair<String, String>>,
     onOpenPackage: (String) -> Unit,
-    holeInset: Dp = 0.dp,
+    cutoutWidth: Dp = 0.dp,
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
 ) {
+    val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
+        IslandWidgets.enabled(settings)
+    } else {
+        emptyList()
+    }
     var callNow by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(event.callStart) {
         while (event.callStart != null) {
@@ -617,23 +608,45 @@ private fun CapsuleBody(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-            // Idle / glow: one row of live values under the hole, never split around it.
+            // Idle / glow: only the app icon, no text.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = holeInset)
                     .alpha(if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) 1f else 0f),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (privacy.camera) WidgetBadge("📷")
-                    if (privacy.microphone) WidgetBadge("🎤")
-                    if (mode == IslandMode.GLOW) IslandAppIcon(event, size = 16.dp, radius = 5.dp)
-                    IslandWidgets.enabled(settings).forEach { widget ->
-                        WidgetBadge(widget, widgetValues[widget].orEmpty())
+                if (idleWidgets.isEmpty() && !privacy.active) {
+                    if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
+                        IslandAppIcon(
+                            event,
+                            size = (compactHeight - 12.dp).coerceAtMost(18.dp),
+                            radius = 6.dp
+                        )
+                    }
+                } else {
+                    // Widgets sit on both sides of the camera hole, which stays free in the middle.
+                    val half = (idleWidgets.size + 1) / 2
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (privacy.camera) WidgetBadge("📷")
+                            if (privacy.microphone) WidgetBadge("🎤")
+                            idleWidgets.take(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
+                        }
+                        Spacer(Modifier.width(cutoutWidth))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            idleWidgets.drop(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
+                        }
                     }
                 }
             }
@@ -642,7 +655,6 @@ private fun CapsuleBody(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = holeInset)
                     .alpha(if (mode == IslandMode.EVENT_COMPACT) (1f - expand).coerceIn(0f, 1f) else 0f),
                 contentAlignment = Alignment.Center
             ) {
@@ -650,76 +662,78 @@ private fun CapsuleBody(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (privacy.camera) WidgetBadge("📷")
-                    if (privacy.microphone) WidgetBadge("🎤")
-                    if (settings.showAppIcon) {
-                        val iconSize = (compactHeight - 12.dp).coerceIn(16.dp, 22.dp)
-                        IslandAppIcon(event, size = iconSize, radius = iconSize / 2.6f)
-                        Spacer(Modifier.width(7.dp))
-                    }
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.1).sp,
-                        fontFamily = FontFamily.SansSerif,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(Modifier.weight(1f))
-                    when {
-                        event.progress != null -> Text(
-                            "${event.progress}%",
-                            color = event.color,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        event.timerEnd != null -> Text(
-                            formatRemaining(remaining ?: 0L),
-                            color = event.color,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        event.isCall -> Text(
-                            formatRemaining(callElapsed ?: 0L),
-                            color = event.color,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        event.type == "NAV" -> Text(
-                            text = event.text,
-                            color = event.color,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        event.type == "MUSIC" -> AudioVisualizer(color = event.color, barHeight = 11.dp)
-                        event.type == "BATTERY" -> Text(
-                            text = event.text,
-                            color = event.color,
+                    // Two halves that never meet: the camera hole keeps the middle of the bar.
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (settings.showAppIcon) {
+                            IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
+                            Spacer(Modifier.width(7.dp))
+                        }
+                        Text(
+                            text = title,
+                            color = Color.White,
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.1).sp,
+                            fontFamily = FontFamily.SansSerif,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        else -> Text(
-                            text = ClockFormat.format(Date()),
-                            color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 10.5.sp
-                        )
+                    }
+                    Spacer(Modifier.width(cutoutWidth))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        when {
+                            event.progress != null -> Text(
+                                "${event.progress}%",
+                                color = event.color,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            event.timerEnd != null -> Text(
+                                formatRemaining(remaining ?: 0L),
+                                color = event.color,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            event.isCall -> Text(
+                                formatRemaining(callElapsed ?: 0L),
+                                color = event.color,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            event.type == "NAV" -> Text(
+                                text = event.text,
+                                color = event.color,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            event.type == "MUSIC" -> AudioVisualizer(color = event.color, barHeight = 11.dp)
+                            event.type == "BATTERY" -> Text(
+                                text = event.text,
+                                color = event.color,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            else -> Text(
+                                text = event.text,
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
 
             // Expanded card
             Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = holeInset)
-                        .padding(Metrics.l)
-                ) {
+                Column(modifier = Modifier.fillMaxSize().padding(Metrics.l)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IslandAppIcon(event, size = Metrics.iconLarge, radius = 10.dp)
                         Spacer(Modifier.width(12.dp))
@@ -858,18 +872,6 @@ private fun CapsuleBody(
                     }
 
                     Spacer(Modifier.weight(1f))
-
-                    val strip = IslandWidgets.enabled(settings)
-                        .mapNotNull { widget -> widgetValues[widget]?.takeIf { it.isNotBlank() }?.let { widget to it } }
-                    if (strip.isNotEmpty()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(bottom = 8.dp)
-                        ) {
-                            strip.forEach { (widget, value) -> WidgetBadge(widget, value) }
-                        }
-                    }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (settings.enableReply && event.replyInputs != null) {
@@ -1435,6 +1437,7 @@ class NovaIslandService : AccessibilityService() {
         applyVisibility()
     }
 
+
     private fun applyPosition() {
         if (!::params.isInitialized) return
         val settings = settingsState.value
@@ -1479,7 +1482,7 @@ class NovaIslandService : AccessibilityService() {
     }
 
     /** Width of the camera hole in dp, so the AUTO capsule can hug it on devices like the Pixel 8. */
-    /** The punch hole, in screen pixels, so the pill can be placed on it instead of guessed. */
+    /** The punch hole, in screen pixels, so the capsule can be placed on it instead of guessed. */
     private fun readCutoutRect(): Rect? = runCatching {
         @Suppress("DEPRECATION")
         val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
