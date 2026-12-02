@@ -58,9 +58,10 @@ class NovaNotificationListener : NotificationListenerService() {
         val title = extras.getString(Notification.EXTRA_TITLE)?.toString()
             ?: extras.getString("android.title")?.toString()
             ?: return
+        // Plenty of notifications carry a title only; an empty body must not drop the event.
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ?: extras.getCharSequence("android.text")?.toString()
-            ?: return
+            ?: ""
 
         val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true

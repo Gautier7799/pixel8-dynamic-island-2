@@ -450,6 +450,20 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
                 }
             )
         }
+        val diagnostics = IslandSettingsStore.diagnostics(context)
+        val lastTs = diagnostics.getLong(IslandSettings.KEY_LAST_EVENT_TS, 0L)
+        val lastType = diagnostics.getString(IslandSettings.KEY_LAST_EVENT_TYPE, null)
+        val lastApp = diagnostics.getString(IslandSettings.KEY_LAST_EVENT_APP, null)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            if (lastTs == 0L) tr("Aucun événement reçu par l'île")
+            else tr("Dernier événement reçu") + " : " +
+                SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(lastTs)) +
+                (lastType?.let { " • $it" } ?: "") +
+                (lastApp?.let { " • $it" } ?: ""),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(40.dp))
     }
 }
