@@ -46,6 +46,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -121,6 +123,8 @@ import com.novaisland.pro.data.PixelGeometry
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.NotificationLog
+import com.novaisland.pro.data.NotificationProgressPoint
+import com.novaisland.pro.data.NotificationProgressSegment
 import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.Metrics
 import com.novaisland.pro.ui.NovaTheme
@@ -159,6 +163,10 @@ data class IslandEvent(
     val appLabel: String = "Notification",
     val appIcon: Bitmap? = null,
     val progress: Int? = null,
+    val progressMax: Int? = null,
+    val progressSegments: List<NotificationProgressSegment> = emptyList(),
+    val progressPoints: List<NotificationProgressPoint> = emptyList(),
+    val progressIndeterminate: Boolean = false,
     val timerEnd: Long? = null,
     val callStart: Long? = null,
     val actions: List<IslandAction> = emptyList(),
@@ -170,7 +178,7 @@ data class IslandEvent(
     val replyResultKey: String? = null
 ) {
     val priority: Int
-        get() = IslandPriority.rank(type, isTimer = timerEnd != null, hasProgress = progress != null)
+        get() = IslandPriority.rank(type, isTimer = timerEnd != null, hasProgress = progress != null || progressIndeterminate)
 
     val color: Color
         get() = try {
@@ -279,23 +287,87 @@ private fun IslandAppIcon(event: IslandEvent, size: Dp, radius: Dp) {
     }
 }
 
-/** Thin progress track used for downloads and other long-running tasks. */
+/** Progress track for classic downloads and Android 16+ segmented ProgressStyle activities. */
 @Composable
-private fun IslandProgress(progress: Int, accent: Color) {
-    Box(
+private fun IslandProgress(
+    progress: Int,
+    accent: Color,
+    progressMax: Int,
+    segments: List<NotificationProgressSegment>,
+    points: List<NotificationProgressPoint>,
+    indeterminate: Boolean
+) {
+    val safeMax = progressMax.coerceAtLeast(1)
+    val progressFraction = progress.coerceIn(0, 100) / 100f
+    val transition = rememberInfiniteTransition(label = "islandProgress")
+    val indeterminatePosition by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "indeterminateProgress"
+    )
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(3.dp)
+            .height(5.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(Color.White.copy(alpha = 0.14f))
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth((progress.coerceIn(0, 100)) / 100f)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(accent)
-        )
+        if (segments.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                segments.forEach { segment ->
+                    val segmentColor = if (segment.color == 0) {
+                        accent.copy(alpha = 0.58f)
+                    } else {
+                        Color(segment.color)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(segment.length.coerceAtLeast(1).toFloat())
+                            .fillMaxHeight()
+                            .background(segmentColor)
+                    )
+                }
+            }
+        }
+
+        if (indeterminate) {
+            val indicatorWidth = maxWidth * 0.28f
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = (maxWidth - indicatorWidth) * indeterminatePosition)
+                    .width(indicatorWidth)
+                    .fillMaxHeight()
+                    .background(accent, CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .fillMaxWidth(progressFraction)
+                    .background(Color.White.copy(alpha = 0.22f))
+            )
+            points.filter { it.position in 1 until safeMax }.take(4).forEach { point ->
+                val pointColor = if (point.color == 0) accent else Color(point.color)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = maxWidth * (point.position.toFloat() / safeMax) - 2.dp)
+                        .size(4.dp)
+                        .background(pointColor, CircleShape)
+                        .border(0.5.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
+                )
+            }
+        }
     }
 }
 
@@ -332,7 +404,8 @@ fun NovaIslandContent(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val maxWidth = configuration.screenWidthDp.dp - 24.dp
+    // Keep a 24dp visual safety margin on each side, matching the user's expansion guides.
+    val maxWidth = PixelGeometry.maxContentWidthDp(configuration.screenWidthDp).dp
 
     val tinyWidth = capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
     val tinyHeight = capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
@@ -340,7 +413,7 @@ fun NovaIslandContent(
         CapsuleStyle.LARGE -> 200.dp
         CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
         else -> minOf(240.dp, maxWidth)
-    }
+    }.coerceAtMost(maxWidth)
     val barHeight = maxOf(tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
@@ -350,6 +423,7 @@ fun NovaIslandContent(
         emptyList()
     }
     val idleWidgetsWidth = ((idleWidgets.size + if (privacy.active) 1 else 0) * 34).dp
+    val idleContentWidth = (compactWidth + idleWidgetsWidth).coerceAtMost(maxWidth)
     val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
@@ -379,7 +453,7 @@ fun NovaIslandContent(
     val baseWidth by animateDpAsState(
         when {
             mode == IslandMode.EVENT_COMPACT -> barWidth
-            idleWidgets.isNotEmpty() || privacy.active -> compactWidth + idleWidgetsWidth
+            idleWidgets.isNotEmpty() || privacy.active -> idleContentWidth
             else -> compactWidth
         },
         spring(dampingRatio = 0.8f, stiffness = 400f),
@@ -486,6 +560,21 @@ fun NovaIslandContent(
                                 dragX <= -48f -> onSwipeLeft()
                                 dragX >= 48f -> onSwipeRight()
                                 expand.value > 0.45f -> onExpand()
+                                else -> {
+                                    // A partial drag must always settle back to the current state.
+                                    // Otherwise the island can remain stranded between capsule and card.
+                                    val target = if (expanded) 1f else 0f
+                                    scope.launch {
+                                        if (animationsEnabled) {
+                                            expand.animateTo(
+                                                target,
+                                                spring(dampingRatio = 0.82f, stiffness = 420f)
+                                            )
+                                        } else {
+                                            expand.snapTo(target)
+                                        }
+                                    }
+                                }
                             }
                             dragY = 0f
                             dragX = 0f
@@ -539,7 +628,14 @@ fun NovaIslandContent(
         }
 
         // Second activity, the detached minimal dot iOS shows next to the island.
-        if (secondary != null && settings.showSecondActivity && !expanded) {
+        if (
+            secondary != null &&
+            settings.showSecondActivity &&
+            !expanded &&
+            // Do not render a duplicate detached bubble for another notification from the same app/type.
+            (secondary.packageName != event.packageName || secondary.type != event.type) &&
+            secondary.notificationKey != event.notificationKey
+        ) {
             Box(
                 modifier = Modifier
                     .size(compactHeight)
@@ -602,6 +698,7 @@ private fun CapsuleBody(
     val headerSubtitle = when {
         event.isCall -> tr("En cours") + " — " + formatRemaining(callElapsed ?: 0L)
         isMedia -> media!!.artist.ifBlank { media.packageName }
+        event.progressIndeterminate -> "Téléchargement — " + tr("En cours")
         event.progress != null -> "Téléchargement — ${event.progress}%"
         event.timerEnd != null -> formatRemaining(remaining ?: 0L)
         else -> event.appLabel
@@ -686,8 +783,8 @@ private fun CapsuleBody(
                     Spacer(Modifier.width(cutoutWidth))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         when {
-                            event.progress != null -> Text(
-                                "${event.progress}%",
+                            event.progress != null || event.progressIndeterminate -> Text(
+                                if (event.progressIndeterminate) "…" else "${event.progress}%",
                                 color = event.color,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -779,7 +876,7 @@ private fun CapsuleBody(
                     Spacer(Modifier.height(12.dp))
 
                     when {
-                        event.progress != null -> {
+                        event.progress != null || event.progressIndeterminate -> {
                             Text(
                                 text = body,
                                 color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
@@ -788,7 +885,14 @@ private fun CapsuleBody(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(8.dp))
-                            IslandProgress(event.progress ?: 0, accent)
+                            IslandProgress(
+                                progress = event.progress ?: 0,
+                                accent = accent,
+                                progressMax = event.progressMax ?: 100,
+                                segments = event.progressSegments,
+                                points = event.progressPoints,
+                                indeterminate = event.progressIndeterminate
+                            )
                         }
                         event.timerEnd != null -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1113,23 +1217,8 @@ class NovaIslandService : AccessibilityService() {
         if (islandModeState.value == IslandMode.GLOW) setMode(IslandMode.IDLE)
     }
 
-    /** Drives download progress and keeps timers alive while the island is on screen. */
-    private val tickRunnable = object : Runnable {
-        override fun run() {
-            val list = eventsState.value
-            val updated = list.map { event ->
-                when {
-                    event.progress != null && event.progress < 100 ->
-                        event.copy(progress = (event.progress + 4).coerceAtMost(100))
-                    else -> event
-                }
-            }
-            if (updated != list) eventsState.value = updated
-            val running = updated.any { it.progress != null && it.progress < 100 }
-            if (running && islandModeState.value != IslandMode.IDLE) handler.postDelayed(this, 900L)
-        }
-    }
-
+    // Download progress is never simulated: NotificationListenerService supplies each real
+    // progress update. Faking increments here made downloads appear to advance when they had not.
     private val eventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -1238,10 +1327,6 @@ class NovaIslandService : AccessibilityService() {
                 event.progress
             )
         }
-        if (event.progress != null) {
-            handler.removeCallbacks(tickRunnable)
-            handler.post(tickRunnable)
-        }
     }
 
     /** Opens the app that posted the notification, falling back to its launch intent. */
@@ -1326,7 +1411,6 @@ class NovaIslandService : AccessibilityService() {
         setMode(IslandMode.IDLE)
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
-        handler.removeCallbacks(tickRunnable)
         LockScreenBridge.clear(this)
     }
 
@@ -1443,14 +1527,28 @@ class NovaIslandService : AccessibilityService() {
         val settings = settingsState.value
         val density = resources.displayMetrics.density
         val rect = readCutoutRect()
+        if (rect != null) {
+            // Once attached, prefer the exact insets-derived cutout width for Compose sizing too.
+            val liveCutoutWidthDp = (rect.width() / density).toInt()
+            if (cutoutDpState.value != liveCutoutWidthDp) {
+                cutoutDpState.value = liveCutoutWidthDp
+            }
+        }
         if (settings.autoAlign && rect != null) {
+            val cutoutWidthDp = (rect.width() / density).toInt()
+            val capsuleHeightDp = capsuleHeight(
+                settings.capsuleStyle,
+                cutoutWidthDp,
+                settings.heightDp
+            ).value
             val geometry = PixelGeometry.fromCutout(
                 left = rect.left,
                 top = rect.top,
                 right = rect.right,
                 bottom = rect.bottom,
                 screenWidthPx = resources.displayMetrics.widthPixels,
-                density = density
+                density = density,
+                capsuleHeightDp = capsuleHeightDp
             )
             params.x = (geometry.xDp * density).toInt()
             params.y = (geometry.yDp * density).toInt()
@@ -1481,16 +1579,26 @@ class NovaIslandService : AccessibilityService() {
         )
     }
 
-    /** Width of the camera hole in dp, so the AUTO capsule can hug it on devices like the Pixel 8. */
-    /** The punch hole, in screen pixels, so the capsule can be placed on it instead of guessed. */
+    /** Read the live cutout from the attached overlay first, then use the display fallback. */
     private fun readCutoutRect(): Rect? = runCatching {
-        @Suppress("DEPRECATION")
-        val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            windowManager.defaultDisplay.cutout
+        val attachedCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            ::composeView.isInitialized
+        ) {
+            composeView.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()
         } else {
             null
         }
-        cutout?.boundingRects?.firstOrNull()
+        if (attachedCutout != null) {
+            Rect(attachedCutout)
+        } else {
+            @Suppress("DEPRECATION")
+            val displayCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                windowManager.defaultDisplay.cutout
+            } else {
+                null
+            }
+            displayCutout?.boundingRects?.firstOrNull()?.let(::Rect)
+        }
     }.getOrNull()
 
     private fun readCutoutWidthDp(): Int {
@@ -1546,7 +1654,8 @@ class NovaIslandService : AccessibilityService() {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                // Keep the overlay inside the physical display bounds; cutout access is
+                // still explicitly allowed by LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES.
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -1646,6 +1755,8 @@ class NovaIslandService : AccessibilityService() {
             }
         }
         windowManager.addView(composeView, params)
+        // Resolve the live display cutout after the overlay window exists.
+        applyPosition()
         systemEventMonitor = SystemEventMonitor(
             context = this,
             enabled = { settingsState.value.systemIndicators },
@@ -1663,8 +1774,10 @@ class NovaIslandService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyVisibility()
         cutoutDpState.value = readCutoutWidthDp()
+        // Display size, density and cutout coordinates can change with configuration.
+        applyPosition()
+        applyVisibility()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
