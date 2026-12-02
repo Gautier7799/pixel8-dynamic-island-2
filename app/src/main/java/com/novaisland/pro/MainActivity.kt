@@ -104,6 +104,7 @@ import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.EventDurations
 import com.novaisland.pro.data.SystemEvent
 import com.novaisland.pro.notifications.TestNotifier
 import com.novaisland.pro.data.LoggedNotification
@@ -943,6 +944,16 @@ fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSetting
 }
 
 @Composable
+private val durationRows = listOf(
+    "MSG" to "Message",
+    "MUSIC" to "Musique",
+    "CALL" to "Appel",
+    "NAV" to "Navigation",
+    "TIMER" to "Minuteur",
+    "SYSTEM" to "Système",
+    "BATTERY" to "Batterie"
+)
+
 fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -1029,6 +1040,31 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
             SliderRow("Repli automatique", settings.collapseSeconds.toFloat(), 2f, 15f) {
                 onSettingsChanged(settings.copy(collapseSeconds = it.toInt()))
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            Text(tr("Durée par activité"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                tr("Chaque type suit le repli automatique tant que vous ne le réglez pas"),
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            durationRows.forEach { (key, label) ->
+                val value = settings.durations[key] ?: EventDurations.GLOBAL
+                SliderRow(
+                    "$label — " + if (value == 0) {
+                        tr("auto") + " (${settings.collapseSeconds} s)"
+                    } else {
+                        "$value s"
+                    },
+                    value.toFloat(),
+                    0f,
+                    15f
+                ) {
+                    onSettingsChanged(
+                        settings.copy(durations = settings.durations + (key to it.toInt()))
+                    )
+                }
             }
             Text(tr("L'île se replie après ${settings.collapseSeconds} secondes"),
                 fontSize = 12.sp,

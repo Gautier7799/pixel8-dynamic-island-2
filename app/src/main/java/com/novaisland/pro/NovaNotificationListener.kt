@@ -13,6 +13,7 @@ import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LoggedNotification
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.NotificationClassifier
+import com.novaisland.pro.data.NotificationText
 import com.novaisland.pro.data.NotificationLog
 
 /**
@@ -51,9 +52,13 @@ class NovaNotificationListener : NotificationListenerService() {
             ?: extras.getString("android.title")?.toString()
             ?: return
         // Plenty of notifications carry a title only; an empty body must not drop the event.
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: extras.getCharSequence("android.text")?.toString()
-            ?: ""
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.toList()
+        val text = NotificationText.body(
+            text = extras.getCharSequence(Notification.EXTRA_TEXT)
+                ?: extras.getCharSequence("android.text"),
+            bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT),
+            lines = lines
+        )
 
         val isMedia = extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
             extras.getString(Notification.EXTRA_TEMPLATE)?.contains("MediaStyle") == true
