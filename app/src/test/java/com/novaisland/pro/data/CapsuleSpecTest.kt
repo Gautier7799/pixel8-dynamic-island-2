@@ -22,11 +22,36 @@ class CapsuleSpecTest {
     }
 
     @Test
-    fun aNarrowBarDropsTheTitleLikeAppleDoes() {
-        // 412 dp: 151 dp on each side, a title fits.
-        assertFalse(pixel8.narrowBar)
-        // 260 dp: 172 dp bar, 75 dp on each side, only an icon and a value fit.
-        assertTrue(CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 260).narrowBar)
+    fun bothSlotsOpenOnAPixel8() {
+        val slots = CapsuleSpecMapper.slots(pixel8)
+
+        assertEquals(151, slots.leadingWidthDp)
+        assertEquals(151, slots.trailingWidthDp)
+        assertEquals(SlotContent.ICON_AND_TITLE, slots.leading)
+        assertEquals(SlotContent.VALUE, slots.trailing)
+    }
+
+    @Test
+    fun aNarrowHalfKeepsTheIconAndDropsTheTitle() {
+        // 260 dp: 172 dp bar, 75 dp on each side.
+        val slots = CapsuleSpecMapper.slots(CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 260))
+
+        assertEquals(75, slots.leadingWidthDp)
+        assertEquals(SlotContent.ICON_ONLY, slots.leading)
+        assertEquals(SlotContent.VALUE, slots.trailing)
+    }
+
+    @Test
+    fun aClosedTrailingSlotGivesItsWidthToTheLeadingOne() {
+        // 100 dp: the bar is clamped to 76 dp, so each side has 27 dp and a value no longer fits.
+        val metrics = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 100)
+        val slots = CapsuleSpecMapper.slots(metrics)
+
+        assertEquals(27, metrics.besideHoleDp)
+        assertEquals(0, slots.trailingWidthDp)
+        assertEquals(54, slots.leadingWidthDp)
+        assertEquals(SlotContent.ICON_ONLY, slots.leading)
+        assertEquals(SlotContent.NONE, slots.trailing)
     }
 
     @Test

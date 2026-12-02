@@ -27,8 +27,16 @@ data class CapsuleMetrics(
     /** Usable width on each side of the punch hole once the bar is centred on it. */
     val besideHoleDp: Int,
     val compactFits: Boolean,
-    /** True when each half is too narrow for a title, like Apple's limited-width presentation. */
-    val narrowBar: Boolean = false
+)
+
+/** What a half of the bar has room for, decided by its measured width. */
+enum class SlotContent { NONE, ICON_ONLY, ICON_AND_TITLE, VALUE }
+
+data class CapsuleSlots(
+    val leadingWidthDp: Int,
+    val trailingWidthDp: Int,
+    val leading: SlotContent,
+    val trailing: SlotContent
 )
 
 data class CapsuleSpec(
@@ -60,8 +68,12 @@ object CapsuleSpecMapper {
     /** The system truncates a Live Activity taller than 160 points, so the card stays under it. */
     const val CARD_HEIGHT_DP = 160
 
-    /** Below this, a half of the bar only fits an icon and a value: the title has to go. */
-    const val NARROW_BESIDE_DP = 80
+    /** A title needs this much room; under it the leading slot keeps the icon alone. */
+    const val LEADING_TITLE_MIN_DP = 110
+    const val LEADING_ICON_MIN_DP = 26
+
+    /** A trailing value ("42 %", "3:07") needs this much room, or the slot stays closed. */
+    const val TRAILING_MIN_DP = 34
     const val SCREEN_MARGIN_DP = 24
 
     fun metrics(
@@ -84,8 +96,7 @@ object CapsuleSpecMapper {
             cardWidthDp = minOf(CARD_WIDTH_DP, screenWidthDp - SCREEN_MARGIN_DP),
             cardHeightDp = CARD_HEIGHT_DP,
             besideHoleDp = beside,
-            compactFits = beside >= MIN_BESIDE_HOLE_DP,
-            narrowBar = beside < NARROW_BESIDE_DP
+            compactFits = beside >= MIN_BESIDE_HOLE_DP
         )
     }
 
@@ -131,6 +142,24 @@ object CapsuleSpecMapper {
      * Padding inside each presentation. The bar keeps its content clear of the rounded ends, the
      * card gets a full margin; the idle pill hugs its badges.
      */
+    /**
+     * Splits the usable width into a leading and a trailing slot, like the reference island whose
+     * full width is content + leading + trailing. A slot only opens when what it carries fits, and a
+     * closed trailing slot hands its width back to the leading one.
+     */
+    fun slots(metrics: CapsuleMetrics): CapsuleSlots {
+        val half = metrics.besideHoleDp
+        val trailingWidth = if (half >= TRAILING_MIN_DP) half else 0
+        val leadingWidth = if (trailingWidth == 0) half * 2 else half
+        val leading = when {
+            leadingWidth >= LEADING_TITLE_MIN_DP -> SlotContent.ICON_AND_TITLE
+            leadingWidth >= LEADING_ICON_MIN_DP -> SlotContent.ICON_ONLY
+            else -> SlotContent.NONE
+        }
+        val trailing = if (trailingWidth >= TRAILING_MIN_DP) SlotContent.VALUE else SlotContent.NONE
+        return CapsuleSlots(leadingWidth, trailingWidth, leading, trailing)
+    }
+
     fun margins(moment: CapsuleMoment): ContentMargins = when (moment) {
         CapsuleMoment.IDLE -> ContentMargins(horizontalDp = 7)
         CapsuleMoment.COMPACT -> ContentMargins(horizontalDp = 8)

@@ -114,7 +114,9 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.CapsuleMoment
+import com.novaisland.pro.data.CapsuleSlots
 import com.novaisland.pro.data.CapsuleSpecMapper
+import com.novaisland.pro.data.SlotContent
 import com.novaisland.pro.data.DismissalPolicy
 import com.novaisland.pro.data.IslandExpiry
 import com.novaisland.pro.data.IslandPriority
@@ -619,7 +621,7 @@ fun NovaIslandContent(
                 onOpenPackage = onOpenPackage,
                 cutoutWidth = compactWidth,
                 minimalOnly = minimalOnly,
-                narrowBar = capsuleMetrics.narrowBar,
+                slots = CapsuleSpecMapper.slots(capsuleMetrics),
                 compactAlpha = compactAlpha,
                 widgetValues = widgetValues,
                 privacy = privacy
@@ -651,7 +653,7 @@ private fun CapsuleBody(
     onOpenPackage: (String) -> Unit,
     cutoutWidth: Dp = 0.dp,
     minimalOnly: Boolean = false,
-    narrowBar: Boolean = false,
+    slots: CapsuleSlots = CapsuleSlots(0, 0, SlotContent.ICON_AND_TITLE, SlotContent.VALUE),
     compactAlpha: Float = 1f,
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
@@ -744,12 +746,12 @@ private fun CapsuleBody(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (settings.showAppIcon) {
+                        if (settings.showAppIcon && slots.leading != SlotContent.NONE) {
                             IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
                             Spacer(Modifier.width(7.dp))
                         }
-                        // Limited-width presentation: an icon and a value, no title.
-                        if (!narrowBar) Text(
+                        // The title only takes the slot when the slot is wide enough to hold it.
+                        if (slots.leading == SlotContent.ICON_AND_TITLE) Text(
                             text = title,
                             color = Color.White,
                             fontSize = 12.sp,
@@ -762,7 +764,10 @@ private fun CapsuleBody(
                         )
                     }
                     Spacer(Modifier.width(cutoutWidth))
-                    if (!minimalOnly) Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    if (!minimalOnly && slots.trailing == SlotContent.VALUE) Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
                         when {
                             event.progress != null -> Text(
                                 "${event.progress}%",
