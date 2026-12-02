@@ -493,6 +493,7 @@ fun NovaIslandContent(
                 activityCount = activityCount,
                 suggestions = suggestions,
                 onOpenPackage = onOpenPackage,
+                cutoutWidth = compactWidth,
                 widgetValues = widgetValues
             )
 
@@ -538,6 +539,7 @@ private fun CapsuleBody(
     activityCount: Int,
     suggestions: List<Pair<String, String>>,
     onOpenPackage: (String) -> Unit,
+    cutoutWidth: Dp = 0.dp,
     widgetValues: Map<IslandWidget, String> = emptyMap()
 ) {
     val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
@@ -595,7 +597,7 @@ private fun CapsuleBody(
                         ) {
                             idleWidgets.take(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
                         }
-                        Spacer(Modifier.width(compactWidth))
+                        Spacer(Modifier.width(cutoutWidth))
                         Row(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
@@ -1019,7 +1021,6 @@ class NovaIslandService : AccessibilityService() {
     private val suggestionsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var screenOn = true
     private var systemEventMonitor: SystemEventMonitor? = null
-    private val prefs by lazy { IslandSettingsStore.prefs(this) }
     private val widgetValuesState = mutableStateOf<Map<IslandWidget, String>>(emptyMap())
     private val widgetTicker = object : Runnable {
         override fun run() {
