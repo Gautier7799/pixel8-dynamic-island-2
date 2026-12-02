@@ -416,7 +416,7 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
 
         Spacer(Modifier.height(20.dp))
         OutlinedButton(
-            onClick = { context.sendBroadcast(Intent("com.novaisland.pro.CLEAR")) },
+            onClick = { IslandBus.clear() },
             modifier = Modifier.fillMaxWidth().height(50.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -485,18 +485,19 @@ fun SimButton(item: SimItem, appIcon: Bitmap, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     Card(
         modifier = modifier.height(62.dp).clickable {
-            val intent = Intent("com.novaisland.pro.EVENT").apply {
-                putExtra("type", item.type)
-                putExtra("title", item.title)
-                putExtra("text", item.text)
-                putExtra("icon", item.emoji)
-                putExtra("color", item.color)
-                putExtra("appLabel", item.label)
-                putExtra("appIcon", appIcon)
-                item.progress?.let { putExtra("progress", it) }
-                item.timerSeconds?.let { putExtra("timerSeconds", it) }
-            }
-            context.sendBroadcast(intent)
+            IslandBus.post(
+                IslandEvent(
+                    type = item.type,
+                    title = item.title,
+                    text = item.text,
+                    icon = item.emoji,
+                    colorStr = item.color,
+                    appLabel = item.label,
+                    appIcon = appIcon,
+                    progress = item.progress,
+                    timerEnd = item.timerSeconds?.let { System.currentTimeMillis() + it * 1000L }
+                )
+            )
         },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         shape = RoundedCornerShape(18.dp)
