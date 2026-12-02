@@ -104,6 +104,7 @@ import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.SystemEvent
 import com.novaisland.pro.notifications.TestNotifier
 import com.novaisland.pro.data.LoggedNotification
 import com.novaisland.pro.data.NotificationLog
@@ -495,6 +496,30 @@ fun StudioScreen(
                 }
                 LabButton(tr("Tout effacer"), Modifier.weight(1f)) {
                     TestNotifier.cancelAll(context)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Text(tr("Événements système"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Aperçu de chaque état de l'appareil"),
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 14.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SystemEvent.values().toList().chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    row.forEach { event ->
+                        LabButton("${event.icon}  ${event.label}", Modifier.weight(1f)) {
+                            if (!IslandBus.isConnected) {
+                                Toast.makeText(context, tr("Activez le service d'accessibilité pour voir l'île"), Toast.LENGTH_SHORT).show()
+                            } else {
+                                IslandBus.post(event.toEvent("85 %"))
+                            }
+                        }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }
