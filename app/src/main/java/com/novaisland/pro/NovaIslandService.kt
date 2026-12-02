@@ -1633,6 +1633,8 @@ class NovaIslandService : AccessibilityService() {
             }
         }
         windowManager.addView(composeView, params)
+        // Resolve the live display cutout after the overlay window exists.
+        applyPosition()
         systemEventMonitor = SystemEventMonitor(
             context = this,
             enabled = { settingsState.value.systemIndicators },
@@ -1650,8 +1652,10 @@ class NovaIslandService : AccessibilityService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyVisibility()
         cutoutDpState.value = readCutoutWidthDp()
+        // Display size, density and cutout coordinates can change with configuration.
+        applyPosition()
+        applyVisibility()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
