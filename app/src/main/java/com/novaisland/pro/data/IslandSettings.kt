@@ -130,9 +130,9 @@ object IslandSettingsStore {
     fun load(prefs: SharedPreferences): IslandSettings = IslandSettings(
         widthDp = prefs.getInt(IslandSettings.KEY_WIDTH, 126),
         heightDp = prefs.getInt(IslandSettings.KEY_HEIGHT, 37),
-        posXDp = prefs.getInt(IslandSettings.KEY_POS_X, 0),
-        posYDp = prefs.getInt(IslandSettings.KEY_POS_Y, 2),
-        cornerDp = prefs.getInt(IslandSettings.KEY_CORNER, 18),
+        posXDp = 0,
+        posYDp = 2,
+        cornerDp = 18,
         opacity = prefs.getFloat(IslandSettings.KEY_OPACITY, 1f),
         dynamicColor = prefs.getBoolean(IslandSettings.KEY_DYNAMIC_COLOR, true),
         privacyMode = prefs.getBoolean(IslandSettings.KEY_PRIVACY, false),
@@ -162,7 +162,7 @@ object IslandSettingsStore {
         gradient = prefs.getBoolean(IslandSettings.KEY_GRADIENT, false),
         outline = prefs.getBoolean(IslandSettings.KEY_OUTLINE, false),
         shadow = prefs.getBoolean(IslandSettings.KEY_SHADOW, false),
-        autoAlign = prefs.getBoolean(IslandSettings.KEY_AUTO_ALIGN, true),
+        autoAlign = true,
         hideInLandscape = prefs.getBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, true),
         silenceNotifications = prefs.getBoolean(IslandSettings.KEY_SILENCE, false),
         blurBehind = prefs.getBoolean(IslandSettings.KEY_BLUR_BEHIND, false)
