@@ -26,4 +26,19 @@ class NotificationClassifierTest {
     fun missingMaximumDoesNotProduceAFalseProgressValue() {
         assertNull(NotificationClassifier.progressPercent(50, 0, false))
     }
+
+    @Test
+    fun progressStyleUsesItsFullSegmentLengthAsTheMaximum() {
+        assertEquals(45, NotificationClassifier.progressPercent(450, 1000, false)!!)
+    }
+
+    @Test
+    fun progressAboveItsMaximumIsClamped() {
+        assertEquals(100, NotificationClassifier.progressPercent(120, 100, false)!!)
+    }
+
+    @Test
+    fun indeterminateProgressDoesNotInventAPercentage() {
+        assertNull(NotificationClassifier.progressPercent(0, 100, true))
+    }
 }
