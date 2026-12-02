@@ -11,6 +11,12 @@ data class IslandGeometry(val xDp: Int, val yDp: Int)
  * capsule's top edge after centring it vertically over the cutout.
  */
 object PixelGeometry {
+    /** Maximum content width after reserving equal safe margins on both sides. */
+    fun maxContentWidthDp(screenWidthDp: Int, horizontalInsetDp: Int = 24): Int {
+        if (screenWidthDp <= 0 || horizontalInsetDp < 0) return 0
+        return (screenWidthDp - horizontalInsetDp * 2).coerceAtLeast(0)
+    }
+
     fun fromCutout(
         left: Int,
         top: Int,
