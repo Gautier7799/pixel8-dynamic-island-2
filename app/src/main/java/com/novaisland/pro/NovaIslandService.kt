@@ -332,7 +332,8 @@ fun NovaIslandContent(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val maxWidth = configuration.screenWidthDp.dp - 24.dp
+    // Keep a 24dp visual safety margin on each side, matching the user's expansion guides.
+    val maxWidth = PixelGeometry.maxContentWidthDp(configuration.screenWidthDp).dp
 
     val tinyWidth = capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
     val tinyHeight = capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
@@ -340,7 +341,7 @@ fun NovaIslandContent(
         CapsuleStyle.LARGE -> 200.dp
         CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
         else -> minOf(240.dp, maxWidth)
-    }
+    }.coerceAtMost(maxWidth)
     val barHeight = maxOf(tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
@@ -350,6 +351,7 @@ fun NovaIslandContent(
         emptyList()
     }
     val idleWidgetsWidth = ((idleWidgets.size + if (privacy.active) 1 else 0) * 34).dp
+    val idleContentWidth = (compactWidth + idleWidgetsWidth).coerceAtMost(maxWidth)
     val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
@@ -379,7 +381,7 @@ fun NovaIslandContent(
     val baseWidth by animateDpAsState(
         when {
             mode == IslandMode.EVENT_COMPACT -> barWidth
-            idleWidgets.isNotEmpty() || privacy.active -> compactWidth + idleWidgetsWidth
+            idleWidgets.isNotEmpty() || privacy.active -> idleContentWidth
             else -> compactWidth
         },
         spring(dampingRatio = 0.8f, stiffness = 400f),
