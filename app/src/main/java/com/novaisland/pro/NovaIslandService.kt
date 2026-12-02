@@ -109,6 +109,7 @@ import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandPriority
 import com.novaisland.pro.data.IslandQueue
+import com.novaisland.pro.data.EventDurations
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
@@ -1089,8 +1090,8 @@ class NovaIslandService : AccessibilityService() {
         handler.removeCallbacks(glowRunnable)
         when (islandModeState.value) {
             IslandMode.GLOW -> handler.postDelayed(glowRunnable, 4200L)
-            IslandMode.EVENT_COMPACT -> handler.postDelayed(collapseRunnable, settings.collapseSeconds * 1000L)
-            IslandMode.EVENT_EXPANDED -> handler.postDelayed(collapseRunnable, settings.collapseSeconds * 1000L)
+            IslandMode.EVENT_COMPACT -> handler.postDelayed(collapseRunnable, collapseDelayMs())
+            IslandMode.EVENT_EXPANDED -> handler.postDelayed(collapseRunnable, collapseDelayMs())
             else -> Unit
         }
         if (settings.lockActivity) {
@@ -1174,6 +1175,10 @@ class NovaIslandService : AccessibilityService() {
         }
     }
 
+    /** Per-event duration when the user tuned it, otherwise the global one. */
+    private fun collapseDelayMs(event: IslandEvent = currentEvent): Long =
+        EventDurations.secondsFor(settingsState.value, event) * 1000L
+
     private fun dismissEvent(key: String) {
         val remaining = eventsState.value.filterNot { it.notificationKey == key }
         if (remaining.size == eventsState.value.size) return
@@ -1232,7 +1237,7 @@ class NovaIslandService : AccessibilityService() {
             (currentIndexState.value - 1 + eventsState.value.size) % eventsState.value.size
         setMode(IslandMode.EVENT_COMPACT)
         handler.removeCallbacks(collapseRunnable)
-        handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
+        handler.postDelayed(collapseRunnable, collapseDelayMs())
     }
 
     private fun nextActivity() {
@@ -1240,7 +1245,7 @@ class NovaIslandService : AccessibilityService() {
         currentIndexState.value = (currentIndexState.value + 1) % eventsState.value.size
         setMode(IslandMode.EVENT_COMPACT)
         handler.removeCallbacks(collapseRunnable)
-        handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
+        handler.postDelayed(collapseRunnable, collapseDelayMs())
     }
 
     private val connectivityCallback = object : ConnectivityManager.NetworkCallback() {
@@ -1430,7 +1435,7 @@ class NovaIslandService : AccessibilityService() {
                         }
                         setMode(IslandMode.EVENT_EXPANDED)
                         handler.removeCallbacks(collapseRunnable)
-                        handler.postDelayed(collapseRunnable, currentSettings.collapseSeconds * 1000L)
+                        handler.postDelayed(collapseRunnable, collapseDelayMs())
                     },
                     onOpenApp = {
                         openOwnerApp(context, currentEvent)
@@ -1450,7 +1455,7 @@ class NovaIslandService : AccessibilityService() {
                     onCollapse = {
                         setMode(IslandMode.EVENT_COMPACT)
                         handler.removeCallbacks(collapseRunnable)
-                        handler.postDelayed(collapseRunnable, currentSettings.collapseSeconds * 1000L)
+                        handler.postDelayed(collapseRunnable, collapseDelayMs())
                     },
                     onSwipeLeft = {
                         if (eventsState.value.size > 1) {
@@ -1468,7 +1473,7 @@ class NovaIslandService : AccessibilityService() {
                             handler.removeCallbacks(collapseRunnable)
                             handler.postDelayed(
                                 collapseRunnable,
-                                currentSettings.collapseSeconds * 1000L
+                                collapseDelayMs()
                             )
                         }
                     },

@@ -35,6 +35,7 @@ data class IslandSettings(
     val lockActivity: Boolean = false,
     val systemIndicators: Boolean = false,
     val idleTapLocks: Boolean = false,
+    val durations: Map<String, Int> = emptyMap(),
     val hideInLandscape: Boolean = true,
     val silenceNotifications: Boolean = false,
     /** Off by default: blur behind a window that resizes every frame is expensive. */
@@ -69,6 +70,7 @@ data class IslandSettings(
         const val KEY_LOCK_ACTIVITY = "lock_activity"
         const val KEY_SYSTEM_INDICATORS = "system_indicators"
         const val KEY_IDLE_TAP_LOCKS = "idle_tap_locks"
+        const val KEY_DURATIONS = "event_durations"
         const val KEY_HIDE_LANDSCAPE = "hide_landscape"
         const val KEY_SILENCE = "silence_shown"
         const val KEY_BLUR_BEHIND = "blur_behind"
@@ -138,6 +140,7 @@ object IslandSettingsStore {
         lockActivity = prefs.getBoolean(IslandSettings.KEY_LOCK_ACTIVITY, false),
         systemIndicators = prefs.getBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, false),
         idleTapLocks = prefs.getBoolean(IslandSettings.KEY_IDLE_TAP_LOCKS, false),
+        durations = EventDurations.parse(prefs.getString(IslandSettings.KEY_DURATIONS, "").orEmpty()),
         hideInLandscape = prefs.getBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, true),
         silenceNotifications = prefs.getBoolean(IslandSettings.KEY_SILENCE, false),
         blurBehind = prefs.getBoolean(IslandSettings.KEY_BLUR_BEHIND, false)
@@ -170,6 +173,7 @@ object IslandSettingsStore {
         putBoolean(IslandSettings.KEY_LOCK_ACTIVITY, settings.lockActivity)
         putBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, settings.systemIndicators)
         putBoolean(IslandSettings.KEY_IDLE_TAP_LOCKS, settings.idleTapLocks)
+        putString(IslandSettings.KEY_DURATIONS, EventDurations.format(settings.durations))
         putBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, settings.hideInLandscape)
         putBoolean(IslandSettings.KEY_SILENCE, settings.silenceNotifications)
         putBoolean(IslandSettings.KEY_BLUR_BEHIND, settings.blurBehind)
