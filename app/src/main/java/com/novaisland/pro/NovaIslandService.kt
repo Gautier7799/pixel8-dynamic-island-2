@@ -952,6 +952,7 @@ class NovaIslandService : AccessibilityService() {
     private val cutoutDpState = mutableStateOf(0)
     private val suggestionsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var screenOn = true
+    private var systemEventMonitor: SystemEventMonitor? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val busEvent: (IslandEvent) -> Unit = { showEvent(it) }
@@ -988,28 +989,6 @@ class NovaIslandService : AccessibilityService() {
             if (updated != list) eventsState.value = updated
             val running = updated.any { it.progress != null && it.progress < 100 }
             if (running && islandModeState.value != IslandMode.IDLE) handler.postDelayed(this, 900L)
-        }
-    }
-
-    private val batteryReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_POWER_CONNECTED) {
-                val batteryStatus = context?.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-                val batteryPct = if (level != -1 && scale != -1) (level * 100 / scale.toFloat()).toInt() else 100
-
-                showEvent(
-                    IslandEvent(
-                        type = "BATTERY",
-                        title = tr("En charge"),
-                        text = "$batteryPct%",
-                        icon = "⚡",
-                        colorStr = "#00E676",
-                        appLabel = "Batterie"
-                    )
-                )
-            }
         }
     }
 
@@ -1391,7 +1370,6 @@ class NovaIslandService : AccessibilityService() {
         } else {
             registerReceiver(eventReceiver, filter)
         }
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_POWER_CONNECTED))
         val screenFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -1506,6 +1484,11 @@ class NovaIslandService : AccessibilityService() {
             }
         }
         windowManager.addView(composeView, params)
+        systemEventMonitor = SystemEventMonitor(
+            context = this,
+            enabled = { settingsState.value.systemIndicators },
+            emit = { showEvent(it) }
+        ).also { it.start() }
         IslandBus.onEvent(busEvent)
         IslandBus.onClear(busClear)
         IslandBus.onDismissed(busDismissed)
@@ -1523,13 +1506,14 @@ class NovaIslandService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         runCatching { unregisterReceiver(eventReceiver) }
-        runCatching { unregisterReceiver(batteryReceiver) }
         runCatching { unregisterReceiver(screenReceiver) }
         runCatching {
             (getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)
                 ?.unregisterNetworkCallback(connectivityCallback)
         }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        systemEventMonitor?.stop()
+        systemEventMonitor = null
         IslandBus.offEvent(busEvent)
         IslandBus.offClear(busClear)
         IslandBus.offDismissed(busDismissed)
