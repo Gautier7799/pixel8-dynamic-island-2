@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -115,11 +116,17 @@ import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.Metrics
 import com.novaisland.pro.ui.NovaTheme
 import com.novaisland.pro.ui.tr
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -713,7 +720,7 @@ private fun CapsuleBody(
                         )
                     }
 
-                    if (suggestions.isNotEmpty() && event.appLabel == "NOVA Island") {
+                    if (suggestions.isNotEmpty() && expanded) {
                         Spacer(Modifier.height(10.dp))
                         Text(
                             tr("Applications récentes"),
@@ -951,6 +958,9 @@ class NovaIslandService : AccessibilityService() {
     private var screenOn = true
 
     private val handler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val suggestionsExecutor = Executors.newSingleThreadExecutor()
+    @Volatile private var suggestionsRefreshPending = false
 
     private val currentEvent: IslandEvent
         get() = eventsState.value.getOrNull(currentIndexState.value) ?: IslandEvent()
@@ -1093,7 +1103,7 @@ class NovaIslandService : AccessibilityService() {
             settings.autoExpand -> IslandMode.EVENT_EXPANDED
             else -> IslandMode.EVENT_COMPACT
         }
-        refreshSuggestions()
+        refreshSuggestions(event.packageName)
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
         when (islandModeState.value) {
@@ -1163,14 +1173,58 @@ class NovaIslandService : AccessibilityService() {
         LockScreenBridge.clear(this)
     }
 
-    /** Recent background apps offered as suggestions inside the card. */
-    private fun refreshSuggestions() {
-        suggestionsState.value = runCatching {
-            NotificationLog.read(IslandSettingsStore.prefs(this))
-                .map { it.packageName to it.appLabel }
-                .distinctBy { it.first }
-                .take(3)
-        }.getOrDefault(emptyList())
+    /**
+     * Recent background apps offered as suggestions inside the card. Parsing the stored log is
+     * moved off the main thread and repeated calls collapse into a single refresh, so a burst of
+     * notifications cannot stall the island.
+     */
+    private fun refreshSuggestions(excludePackage: String? = null) {
+        if (suggestionsRefreshPending) return
+        suggestionsRefreshPending = true
+        val prefs = IslandSettingsStore.prefs(this)
+        suggestionsExecutor.execute {
+            val list = runCatching {
+                NotificationLog.read(prefs)
+                    .filter { it.packageName.isNotBlank() && it.packageName != excludePackage }
+                    .distinctBy { it.packageName }
+                    .take(3)
+                    .map { it.packageName to it.appLabel }
+            }.getOrDefault(emptyList())
+            handler.post {
+                suggestionsRefreshPending = false
+                suggestionsState.value = list
+            }
+        }
+    }
+
+    /**
+     * Blur-behind only while the card is expanded and the user asked for it. Leaving
+     * FLAG_BLUR_BEHIND on a wrapping overlay that resizes on every animation frame makes the
+     * compositor blur the whole screen continuously, which freezes the device.
+     */
+    private fun observeBlurBehind() {
+        scope.launch {
+            snapshotFlow { settingsState.value.blurBehind to islandModeState.value }
+                .collect { (wanted, mode) ->
+                    applyBlurBehind(wanted && mode == IslandMode.EVENT_EXPANDED)
+                }
+        }
+    }
+
+    private fun applyBlurBehind(active: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !::composeView.isInitialized) return
+        val enable = active && windowManager.isCrossWindowBlurEnabled
+        val applied = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND != 0
+        if (enable == applied) return
+        params.flags = if (enable) {
+            params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+        } else {
+            params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+        }
+        runCatching {
+            params.setBlurBehindRadius(if (enable) 24 else 0)
+            windowManager.updateViewLayout(composeView, params)
+        }
     }
 
     private fun openPackage(context: Context, pkg: String) {
@@ -1263,7 +1317,7 @@ class NovaIslandService : AccessibilityService() {
     }
 
     private fun applyVisibility() {
-        if (!::composeView.isInitialized) return
+        if (!::composeView.isInitialized || !::params.isInitialized) return
         val settings = settingsState.value
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         composeView.visibility = if (
@@ -1275,6 +1329,11 @@ class NovaIslandService : AccessibilityService() {
         } else {
             android.view.View.VISIBLE
         }
+        applyBlurBehind(
+            composeView.visibility == android.view.View.VISIBLE &&
+                settings.blurBehind &&
+                islandModeState.value == IslandMode.EVENT_EXPANDED
+        )
     }
 
     /** Width of the camera hole in dp, so the AUTO capsule can hug it on devices like the Pixel 8. */
@@ -1347,12 +1406,6 @@ class NovaIslandService : AccessibilityService() {
         ).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching {
-                    flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                    setBlurBehindRadius(28)
-                }
             }
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = (settings.posXDp * resources.displayMetrics.density).toInt()
@@ -1444,6 +1497,7 @@ class NovaIslandService : AccessibilityService() {
             }
         }
         windowManager.addView(composeView, params)
+        observeBlurBehind()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1466,6 +1520,8 @@ class NovaIslandService : AccessibilityService() {
         }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         handler.removeCallbacksAndMessages(null)
+        scope.cancel()
+        suggestionsExecutor.shutdown()
         lifecycleOwner.onDestroy()
         if (::composeView.isInitialized) windowManager.removeView(composeView)
     }
