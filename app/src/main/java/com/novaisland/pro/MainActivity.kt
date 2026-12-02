@@ -330,7 +330,6 @@ private fun SubHeader(title: String, onBack: () -> Unit, content: @Composable ()
 @Composable
 fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: Boolean) {
     val context = LocalContext.current
-    val prefs = IslandSettingsStore.prefs(context)
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
@@ -451,9 +450,10 @@ fun StudioScreen(accessibilityOn: Boolean, notificationsOn: Boolean, batteryOk: 
                 }
             )
         }
-        val lastTs = prefs.getLong(IslandSettings.KEY_LAST_EVENT_TS, 0L)
-        val lastType = prefs.getString(IslandSettings.KEY_LAST_EVENT_TYPE, null)
-        val lastApp = prefs.getString(IslandSettings.KEY_LAST_EVENT_APP, null)
+        val diagnostics = IslandSettingsStore.diagnostics(context)
+        val lastTs = diagnostics.getLong(IslandSettings.KEY_LAST_EVENT_TS, 0L)
+        val lastType = diagnostics.getString(IslandSettings.KEY_LAST_EVENT_TYPE, null)
+        val lastApp = diagnostics.getString(IslandSettings.KEY_LAST_EVENT_APP, null)
         Spacer(Modifier.height(12.dp))
         Text(
             if (lastTs == 0L) tr("Aucun événement reçu par l'île")

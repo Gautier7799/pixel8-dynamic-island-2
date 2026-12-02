@@ -1090,7 +1090,7 @@ class NovaIslandService : AccessibilityService() {
     }
 
     private fun showEvent(event: IslandEvent) {
-        prefs.edit {
+        IslandSettingsStore.diagnostics(this).edit {
             putLong(IslandSettings.KEY_LAST_EVENT_TS, System.currentTimeMillis())
             putString(IslandSettings.KEY_LAST_EVENT_TYPE, event.type)
             putString(IslandSettings.KEY_LAST_EVENT_APP, event.appLabel)
