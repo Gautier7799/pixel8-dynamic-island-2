@@ -1089,6 +1089,46 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                     )
                 }
             }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            Text(tr("Confidentialité et barre d'état"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            var shizuku by remember { mutableStateOf(ShizukuBridge.isInstalled() to ShizukuBridge.hasPermission()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    kotlinx.coroutines.delay(1500)
+                    shizuku = ShizukuBridge.isInstalled() to ShizukuBridge.hasPermission()
+                }
+            }
+            Text(
+                when {
+                    !shizuku.first -> tr("Shizuku n'est pas installé : ces deux options restent inactives")
+                    !shizuku.second -> tr("Accès Shizuku non accordé")
+                    else -> tr("Shizuku prêt")
+                },
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            if (shizuku.first && !shizuku.second) {
+                OutlinedButton(
+                    onClick = { ShizukuBridge.requestPermission(101) },
+                    modifier = Modifier.padding(bottom = 6.dp)
+                ) { Text(tr("Accorder l'accès")) }
+            }
+            ToggleRow(
+                tr("Points de confidentialité"),
+                tr("Affiche un point quand la caméra ou le micro est utilisé"),
+                settings.privacyDots
+            ) { onSettingsChanged(settings.copy(privacyDots = it)) }
+            ToggleRow(
+                tr("Masquer la barre d'état"),
+                tr("La barre système disparaît tant que l'île est active"),
+                settings.hideStatusBar
+            ) { onSettingsChanged(settings.copy(hideStatusBar = it)) }
+            Text(
+                tr("La position n'est pas observable sans accès root"),
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(tr("L'île se replie après ${settings.collapseSeconds} secondes"),
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
