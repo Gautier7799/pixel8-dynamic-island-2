@@ -85,7 +85,8 @@ class NovaNotificationListener : NotificationListenerService() {
         )
 
         if (!isMedia && !isCall && !isNav) {
-            if (silent) return
+            // A progress activity remains useful even when its notification channel is quiet.
+            if (silent && progress == null && !progressIndeterminate) return
             if (progress == null && !progressIndeterminate &&
                 ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing)
             ) return
