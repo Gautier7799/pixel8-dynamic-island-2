@@ -111,6 +111,8 @@ import com.novaisland.pro.data.IslandPriority
 import com.novaisland.pro.data.IslandQueue
 import com.novaisland.pro.data.EventDurations
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.IslandWidget
+import com.novaisland.pro.data.IslandWidgets
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.NotificationLog
@@ -227,6 +229,23 @@ fun AudioVisualizer(color: Color, barHeight: Dp = 14.dp, barWidth: Dp = 2.5.dp) 
     }
 }
 
+/** One idle widget: a small emoji and its value, only drawn when there is something to say. */
+@Composable
+private fun WidgetBadge(widget: IslandWidget, value: String) {
+    if (value.isBlank()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(widget.icon, fontSize = 9.sp)
+        Spacer(Modifier.width(2.dp))
+        Text(
+            value,
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 private fun IslandAppIcon(event: IslandEvent, size: Dp, radius: Dp) {
     val icon = event.appIcon
@@ -296,7 +315,8 @@ fun NovaIslandContent(
     activityCount: Int = 1,
     suggestions: List<Pair<String, String>> = emptyList(),
     onOpenPackage: (String) -> Unit = {},
-    onIdleShortcut: () -> Unit = {}
+    onIdleShortcut: () -> Unit = {},
+    widgetValues: Map<IslandWidget, String> = emptyMap()
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -312,6 +332,12 @@ fun NovaIslandContent(
     val barHeight = maxOf(tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
+    val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
+        IslandWidgets.enabled(settings)
+    } else {
+        emptyList()
+    }
+    val idleWidgetsWidth = (idleWidgets.size * 34).dp
     val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
@@ -339,7 +365,11 @@ fun NovaIslandContent(
     }
 
     val baseWidth by animateDpAsState(
-        if (mode == IslandMode.EVENT_COMPACT) barWidth else compactWidth,
+        when {
+            mode == IslandMode.EVENT_COMPACT -> barWidth
+            idleWidgets.isNotEmpty() -> compactWidth + idleWidgetsWidth
+            else -> compactWidth
+        },
         spring(dampingRatio = 0.8f, stiffness = 400f),
         label = "baseWidth"
     )
@@ -536,12 +566,37 @@ private fun CapsuleBody(
                     .alpha(if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) 1f else 0f),
                 contentAlignment = Alignment.Center
             ) {
-                if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
-                    IslandAppIcon(
-                        event,
-                        size = (compactHeight - 12.dp).coerceAtMost(18.dp),
-                        radius = 6.dp
-                    )
+                if (idleWidgets.isEmpty()) {
+                    if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
+                        IslandAppIcon(
+                            event,
+                            size = (compactHeight - 12.dp).coerceAtMost(18.dp),
+                            radius = 6.dp
+                        )
+                    }
+                } else {
+                    // Widgets sit on both sides of the camera hole, which stays free in the middle.
+                    val half = (idleWidgets.size + 1) / 2
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            idleWidgets.take(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
+                        }
+                        Spacer(Modifier.width(compactWidth))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            idleWidgets.drop(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
+                        }
+                    }
                 }
             }
 
@@ -957,6 +1012,14 @@ class NovaIslandService : AccessibilityService() {
     private val suggestionsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var screenOn = true
     private var systemEventMonitor: SystemEventMonitor? = null
+    private val prefs by lazy { IslandSettingsStore.prefs(this) }
+    private val widgetValuesState = mutableStateOf<Map<IslandWidget, String>>(emptyMap())
+    private val widgetTicker = object : Runnable {
+        override fun run() {
+            widgetValuesState.value = IslandWidgets.values(this@NovaIslandService, prefs)
+            handler.postDelayed(this, 30_000L)
+        }
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val busEvent: (IslandEvent) -> Unit = { showEvent(it) }
@@ -1451,6 +1514,7 @@ class NovaIslandService : AccessibilityService() {
                         context.startActivity(intent)
                     },
                     onIdleShortcut = { performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) },
+                    widgetValues = widgetValuesState.value,
                     onNextActivity = { nextActivity() },
                     onCollapse = {
                         setMode(IslandMode.EVENT_COMPACT)
@@ -1498,6 +1562,8 @@ class NovaIslandService : AccessibilityService() {
             enabled = { settingsState.value.systemIndicators },
             emit = { showEvent(it) }
         ).also { it.start() }
+        handler.removeCallbacks(widgetTicker)
+        widgetTicker.run()
         IslandBus.onEvent(busEvent)
         IslandBus.onClear(busClear)
         IslandBus.onDismissed(busDismissed)
@@ -1521,6 +1587,7 @@ class NovaIslandService : AccessibilityService() {
                 ?.unregisterNetworkCallback(connectivityCallback)
         }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        handler.removeCallbacks(widgetTicker)
         systemEventMonitor?.stop()
         systemEventMonitor = null
         IslandBus.offEvent(busEvent)
