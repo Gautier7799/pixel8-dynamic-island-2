@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.os.BatteryManager
 import android.os.Build
@@ -116,6 +117,7 @@ import com.novaisland.pro.data.CapsulePaint
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.IslandWidget
 import com.novaisland.pro.data.IslandWidgets
+import com.novaisland.pro.data.PixelGeometry
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.NotificationLog
@@ -342,12 +344,6 @@ fun NovaIslandContent(
     val barHeight = maxOf(tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
-    val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
-        IslandWidgets.enabled(settings)
-    } else {
-        emptyList()
-    }
-    val idleWidgetsWidth = ((idleWidgets.size + if (privacy.active) 1 else 0) * 34).dp
     val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
@@ -377,7 +373,6 @@ fun NovaIslandContent(
     val baseWidth by animateDpAsState(
         when {
             mode == IslandMode.EVENT_COMPACT -> barWidth
-            idleWidgets.isNotEmpty() || privacy.active -> compactWidth + idleWidgetsWidth
             else -> compactWidth
         },
         spring(dampingRatio = 0.8f, stiffness = 400f),
@@ -529,7 +524,6 @@ fun NovaIslandContent(
                 activityCount = activityCount,
                 suggestions = suggestions,
                 onOpenPackage = onOpenPackage,
-                cutoutWidth = compactWidth,
                 widgetValues = widgetValues,
                 privacy = privacy
             )
@@ -576,15 +570,9 @@ private fun CapsuleBody(
     activityCount: Int,
     suggestions: List<Pair<String, String>>,
     onOpenPackage: (String) -> Unit,
-    cutoutWidth: Dp = 0.dp,
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
 ) {
-    val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
-        IslandWidgets.enabled(settings)
-    } else {
-        emptyList()
-    }
     var callNow by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(event.callStart) {
         while (event.callStart != null) {
@@ -613,39 +601,14 @@ private fun CapsuleBody(
                     .alpha(if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) 1f else 0f),
                 contentAlignment = Alignment.Center
             ) {
-                if (idleWidgets.isEmpty() && !privacy.active) {
-                    if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
-                        IslandAppIcon(
-                            event,
-                            size = (compactHeight - 12.dp).coerceAtMost(18.dp),
-                            radius = 6.dp
-                        )
-                    }
-                } else {
-                    // Widgets sit on both sides of the camera hole, which stays free in the middle.
-                    val half = (idleWidgets.size + 1) / 2
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (privacy.camera) WidgetBadge("📷")
-                            if (privacy.microphone) WidgetBadge("🎤")
-                            idleWidgets.take(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
-                        }
-                        Spacer(Modifier.width(cutoutWidth))
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            idleWidgets.drop(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
-                        }
-                    }
+                // The resting pill is exactly the punch hole, so the Pixel 8 status bar keeps its
+                // clock and battery: nothing is drawn beside the hole in this state.
+                if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
+                    IslandAppIcon(
+                        event,
+                        size = (compactHeight - 12.dp).coerceAtMost(18.dp),
+                        radius = 6.dp
+                    )
                 }
             }
 
@@ -660,6 +623,8 @@ private fun CapsuleBody(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (privacy.camera) WidgetBadge("📷")
+                    if (privacy.microphone) WidgetBadge("🎤")
                     if (settings.showAppIcon) {
                         IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
                         Spacer(Modifier.width(7.dp))
@@ -860,6 +825,18 @@ private fun CapsuleBody(
                     }
 
                     Spacer(Modifier.weight(1f))
+
+                    val strip = IslandWidgets.enabled(settings)
+                        .mapNotNull { widget -> widgetValues[widget]?.takeIf { it.isNotBlank() }?.let { widget to it } }
+                    if (strip.isNotEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        ) {
+                            strip.forEach { (widget, value) -> WidgetBadge(widget, value) }
+                        }
+                    }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (settings.enableReply && event.replyInputs != null) {
@@ -1072,7 +1049,6 @@ class NovaIslandService : AccessibilityService() {
             handler.postDelayed(this, 5_000L)
         }
     }
-    private var statusBarHidden = false
     private val widgetValuesState = mutableStateOf<Map<IslandWidget, String>>(emptyMap())
     private val widgetTicker = object : Runnable {
         override fun run() {
@@ -1424,23 +1400,28 @@ class NovaIslandService : AccessibilityService() {
         settingsState.value = IslandSettingsStore.load(sharedPreferences)
         applyPosition()
         applyVisibility()
-        applyStatusBar(settingsState.value.hideStatusBar)
-    }
-
-    /** Hide the status bar only when asked and only when Shizuku can actually do it. */
-    private fun applyStatusBar(hide: Boolean) {
-        if (hide == statusBarHidden) return
-        if (!ShizukuBridge.hasPermission()) return
-        val ok = if (hide) StatusBarController.hide() else StatusBarController.restore()
-        if (ok) statusBarHidden = hide
     }
 
     private fun applyPosition() {
         if (!::params.isInitialized) return
         val settings = settingsState.value
         val density = resources.displayMetrics.density
-        params.x = (settings.posXDp * density).toInt()
-        params.y = (settings.posYDp * density).toInt()
+        val rect = readCutoutRect()
+        if (settings.autoAlign && rect != null) {
+            val geometry = PixelGeometry.fromCutout(
+                left = rect.left,
+                top = rect.top,
+                right = rect.right,
+                bottom = rect.bottom,
+                screenWidthPx = resources.displayMetrics.widthPixels,
+                density = density
+            )
+            params.x = (geometry.xDp * density).toInt()
+            params.y = (geometry.yDp * density).toInt()
+        } else {
+            params.x = (settings.posXDp * density).toInt()
+            params.y = (settings.posYDp * density).toInt()
+        }
         if (::composeView.isInitialized) windowManager.updateViewLayout(composeView, params)
     }
 
@@ -1465,18 +1446,20 @@ class NovaIslandService : AccessibilityService() {
     }
 
     /** Width of the camera hole in dp, so the AUTO capsule can hug it on devices like the Pixel 8. */
+    /** The punch hole, in screen pixels, so the pill can be placed on it instead of guessed. */
+    private fun readCutoutRect(): Rect? = runCatching {
+        @Suppress("DEPRECATION")
+        val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            windowManager.defaultDisplay.cutout
+        } else {
+            null
+        }
+        cutout?.boundingRects?.firstOrNull()
+    }.getOrNull()
+
     private fun readCutoutWidthDp(): Int {
-        return runCatching {
-            val density = resources.displayMetrics.density
-            @Suppress("DEPRECATION")
-            val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                windowManager.defaultDisplay.cutout
-            } else {
-                null
-            }
-            val rect = cutout?.boundingRects?.firstOrNull() ?: return 0
-            (rect.width() / density).toInt()
-        }.getOrDefault(0)
+        val rect = readCutoutRect() ?: return 0
+        return (rect.width() / resources.displayMetrics.density).toInt()
     }
 
     override fun onServiceConnected() {
@@ -1637,7 +1620,6 @@ class NovaIslandService : AccessibilityService() {
         widgetTicker.run()
         handler.removeCallbacks(privacyTicker)
         privacyTicker.run()
-        applyStatusBar(settingsState.value.hideStatusBar)
         IslandBus.onEvent(busEvent)
         IslandBus.onClear(busClear)
         IslandBus.onDismissed(busDismissed)
@@ -1663,7 +1645,6 @@ class NovaIslandService : AccessibilityService() {
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         handler.removeCallbacks(widgetTicker)
         handler.removeCallbacks(privacyTicker)
-        if (statusBarHidden) StatusBarController.restore()
         systemEventMonitor?.stop()
         systemEventMonitor = null
         IslandBus.offEvent(busEvent)

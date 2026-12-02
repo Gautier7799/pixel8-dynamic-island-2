@@ -765,11 +765,12 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                 )
             }
             FilterChip(
-                selected = false,
+                selected = settings.capsuleStyle == CapsuleStyle.AUTO && settings.autoAlign,
                 onClick = {
                     onSettingsChanged(
                         settings.copy(
                             capsuleStyle = CapsuleStyle.AUTO,
+                            autoAlign = true,
                             posXDp = 0,
                             posYDp = 2
                         )
@@ -798,11 +799,18 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                 SliderRow("Rayon des coins", settings.cornerDp.toFloat(), 8f, 30f) {
                     onSettingsChanged(settings.copy(cornerDp = it.toInt()))
                 }
-                SliderRow("Position X", settings.posXDp.toFloat(), -200f, 200f) {
-                    onSettingsChanged(settings.copy(posXDp = it.toInt()))
-                }
-                SliderRow("Position Y", settings.posYDp.toFloat(), 0f, 160f) {
-                    onSettingsChanged(settings.copy(posYDp = it.toInt()))
+                ToggleRow(
+                    tr("Aligner sur le poinçon"),
+                    tr("Pixel 8 : la capsule se place exactement sur le trou photo, sous la barre d'état"),
+                    settings.autoAlign
+                ) { onSettingsChanged(settings.copy(autoAlign = it)) }
+                if (!settings.autoAlign) {
+                    SliderRow("Position X", settings.posXDp.toFloat(), -200f, 200f) {
+                        onSettingsChanged(settings.copy(posXDp = it.toInt()))
+                    }
+                    SliderRow("Position Y", settings.posYDp.toFloat(), 0f, 160f) {
+                        onSettingsChanged(settings.copy(posYDp = it.toInt()))
+                    }
                 }
             }
         }
@@ -1203,13 +1211,8 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                 tr("Affiche un point quand la caméra ou le micro est utilisé"),
                 settings.privacyDots
             ) { onSettingsChanged(settings.copy(privacyDots = it)) }
-            ToggleRow(
-                tr("Masquer la barre d'état"),
-                tr("La barre système disparaît tant que l'île est active"),
-                settings.hideStatusBar
-            ) { onSettingsChanged(settings.copy(hideStatusBar = it)) }
             Text(
-                tr("La position n'est pas observable sans accès root"),
+                tr("La barre d'état n'est jamais modifiée : sur Pixel 8 elle reste intacte, avec son heure et sa batterie"),
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

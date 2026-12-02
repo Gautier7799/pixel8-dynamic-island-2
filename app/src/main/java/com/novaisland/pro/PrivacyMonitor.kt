@@ -30,13 +30,3 @@ object PrivacyMonitor {
         return recording.containsMatchIn(dump)
     }
 }
-
-/** Hides the status bar through the shell, and always puts it back. */
-object StatusBarController {
-    private const val KEY = "policy_control"
-    private const val HIDDEN = "immersive.status=*"
-
-    fun hide(): Boolean = ShizukuBridge.run("settings put global $KEY $HIDDEN") != null
-
-    fun restore(): Boolean = ShizukuBridge.run("settings delete global $KEY") != null
-}
