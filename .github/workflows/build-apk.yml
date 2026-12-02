@@ -43,20 +43,12 @@ jobs:
           echo "Using SDK at $SDK"
           ls "$SDK/platforms" 2>/dev/null | tail -3 || true
 
-      # The wrapper is not committed, so generate it once per run before building.
-      # Maven Central answers 429 to shared runner IPs often enough to fail a build on its own.
-      - name: Bootstrap Gradle wrapper
+      # The wrapper (script + jar + properties) is committed, so the build does not depend on
+      # generating it at run time. The fallback only covers a checkout that lost the file.
+      - name: Prepare Gradle wrapper
         run: |
-          retry() {
-            for attempt in 1 2 3; do
-              "$@" && return 0
-              echo "attempt $attempt failed, retrying in $((attempt * 30))s"
-              sleep $((attempt * 30))
-            done
-            return 1
-          }
           if [ ! -f gradlew ]; then
-            retry gradle wrapper --gradle-version 8.4 --no-daemon
+            gradle wrapper --gradle-version 8.4 --no-daemon
           fi
           chmod +x ./gradlew
 

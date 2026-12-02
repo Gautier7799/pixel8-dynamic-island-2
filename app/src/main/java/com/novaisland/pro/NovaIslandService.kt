@@ -956,6 +956,7 @@ class NovaIslandService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private val busEvent: (IslandEvent) -> Unit = { showEvent(it) }
     private val busClear: () -> Unit = { clearIsland() }
+    private val busDismissed: (String) -> Unit = { key -> dismissEvent(key) }
     private val suggestionsExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var suggestionsRefreshPending = false
 
@@ -1189,6 +1190,14 @@ class NovaIslandService : AccessibilityService() {
                 suggestionsState.value = list
             }
         }
+    }
+
+    private fun dismissEvent(key: String) {
+        val remaining = eventsState.value.filterNot { it.notificationKey == key }
+        if (remaining.size == eventsState.value.size) return
+        eventsState.value = remaining
+        currentIndexState.value = 0
+        if (remaining.isEmpty()) setMode(IslandMode.IDLE)
     }
 
     private fun clearIsland() {
@@ -1499,6 +1508,7 @@ class NovaIslandService : AccessibilityService() {
         windowManager.addView(composeView, params)
         IslandBus.onEvent(busEvent)
         IslandBus.onClear(busClear)
+        IslandBus.onDismissed(busDismissed)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1522,6 +1532,7 @@ class NovaIslandService : AccessibilityService() {
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         IslandBus.offEvent(busEvent)
         IslandBus.offClear(busClear)
+        IslandBus.offDismissed(busDismissed)
         handler.removeCallbacksAndMessages(null)
         suggestionsExecutor.shutdown()
         lifecycleOwner.onDestroy()
