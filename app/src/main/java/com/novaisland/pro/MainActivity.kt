@@ -747,71 +747,18 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
         }
 
         Spacer(Modifier.height(24.dp))
-        Text(tr("Capsule"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(tr("« Encoche » épouse la caméra frontale — le format conseillé sur Pixel 8"),
-            fontSize = 12.5.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-        ) {
-            CapsuleStyle.all.forEach { style ->
-                FilterChip(
-                    selected = settings.capsuleStyle == style,
-                    onClick = { onSettingsChanged(settings.copy(capsuleStyle = style)) },
-                    label = { Text(tr(CapsuleStyle.label(style)), fontSize = 11.5.sp, maxLines = 1) }
-                )
-            }
-            FilterChip(
-                selected = settings.capsuleStyle == CapsuleStyle.AUTO && settings.autoAlign,
-                onClick = {
-                    onSettingsChanged(
-                        settings.copy(
-                            capsuleStyle = CapsuleStyle.AUTO,
-                            autoAlign = true,
-                            posXDp = 0,
-                            posYDp = 2
-                        )
-                    )
-                },
-                label = { Text("Pixel 8", fontSize = 11.5.sp, maxLines = 1) }
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             shape = RoundedCornerShape(24.dp)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
-                SliderRow("Largeur", settings.widthDp.toFloat(), 60f, 300f) {
-                    onSettingsChanged(
-                        settings.copy(widthDp = it.toInt(), capsuleStyle = CapsuleStyle.CUSTOM)
-                    )
-                }
-                SliderRow("Hauteur", settings.heightDp.toFloat(), 18f, 80f) {
-                    onSettingsChanged(
-                        settings.copy(heightDp = it.toInt(), capsuleStyle = CapsuleStyle.CUSTOM)
-                    )
-                }
-                SliderRow("Rayon des coins", settings.cornerDp.toFloat(), 8f, 30f) {
-                    onSettingsChanged(settings.copy(cornerDp = it.toInt()))
-                }
-                ToggleRow(
-                    tr("Aligner sur le poinçon"),
-                    tr("Pixel 8 : la capsule se centre sur le trou photo, au niveau de la barre d'état"),
-                    settings.autoAlign
-                ) { onSettingsChanged(settings.copy(autoAlign = it)) }
-                if (!settings.autoAlign) {
-                    SliderRow("Position X", settings.posXDp.toFloat(), -200f, 200f) {
-                        onSettingsChanged(settings.copy(posXDp = it.toInt()))
-                    }
-                    SliderRow("Position Y", settings.posYDp.toFloat(), 0f, 160f) {
-                        onSettingsChanged(settings.copy(posYDp = it.toInt()))
-                    }
-                }
+                Text("Pixel 8 • Dynamic Island", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    tr("جزيرة واحدة موحّدة تتمركز تلقائياً حول ثقب الكاميرا. يتغير حجمها ومحتواها حسب النشاط دون تبديل أنماط الكبسولة."),
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
             }
         }
         Spacer(Modifier.height(32.dp))
