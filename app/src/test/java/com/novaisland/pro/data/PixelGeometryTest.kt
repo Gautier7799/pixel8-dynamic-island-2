@@ -13,8 +13,8 @@ class PixelGeometryTest {
 
         assertEquals(0, geometry.xDp)
         assertEquals(0, geometry.yDp)
-        assertEquals(22 + PixelGeometry.MARGIN_DP * 2, geometry.widthDp)
-        assertEquals(22 + PixelGeometry.MARGIN_DP * 2, geometry.heightDp)
+        assertEquals(22 + PixelGeometry.RING_DP * 2, geometry.widthDp)
+        assertEquals(22 + PixelGeometry.RING_DP, geometry.heightDp)
     }
 
     @Test
@@ -28,7 +28,7 @@ class PixelGeometryTest {
     fun aHoleBelowTheTopEdgePushesThePillDown() {
         val geometry = PixelGeometry.fromCutout(511, 26, 569, 84, 1080, density)
 
-        assertEquals(9 - PixelGeometry.MARGIN_DP, geometry.yDp)
+        assertEquals(9, geometry.yDp)
     }
 
     @Test

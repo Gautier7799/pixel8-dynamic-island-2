@@ -334,14 +334,34 @@ fun NovaIslandContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxWidth = configuration.screenWidthDp.dp - 24.dp
 
-    val tinyWidth = capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
-    val tinyHeight = capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
-    val barWidth = when (settings.capsuleStyle) {
-        CapsuleStyle.LARGE -> 200.dp
-        CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
-        else -> minOf(240.dp, maxWidth)
+    // The punch hole stays inside the capsule with a ring of black around it, and the content
+    // always sits below the hole: on a Pixel 8 the status bar cannot be covered, so nothing is
+    // ever drawn beside the hole where the clock and the network icons live.
+    val holeDp = cutoutDp.dp
+    val auto = settings.capsuleStyle == CapsuleStyle.AUTO
+    val holeInset = if (auto) holeDp + PixelGeometry.RING_DP.dp else 0.dp
+    val holeMinWidth = if (auto) holeDp + PixelGeometry.RING_DP.dp * 2 else 0.dp
+    val strip = IslandWidgets.enabled(settings)
+
+    val tinyWidth = if (auto) {
+        maxOf(holeMinWidth, (strip.size * 34).dp).coerceAtMost(maxWidth)
+    } else {
+        capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
     }
-    val barHeight = maxOf(tinyHeight, 30.dp)
+    val tinyHeight = if (auto) {
+        holeInset + (if (strip.isEmpty()) 0.dp else 26.dp)
+    } else {
+        capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
+    }
+    val barWidth = maxOf(
+        holeMinWidth,
+        when (settings.capsuleStyle) {
+            CapsuleStyle.LARGE -> 200.dp
+            CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
+            else -> minOf(240.dp, maxWidth)
+        }
+    )
+    val barHeight = holeInset + maxOf(if (auto) 0.dp else tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
     val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
@@ -385,7 +405,7 @@ fun NovaIslandContent(
     )
     val barRadius = minOf(baseHeight / 2, settings.cornerDp.dp)
     val animatedWidth = baseWidth + (expandedWidth - baseWidth) * expand.value
-    val animatedHeight = baseHeight + (Metrics.cardHeight - baseHeight) * expand.value
+    val animatedHeight = baseHeight + (holeInset + Metrics.cardHeight - baseHeight) * expand.value
     val cornerRadius = barRadius + (Metrics.cardRadius - barRadius) * expand.value
     val visible by animateFloatAsState(1f, tween(200), label = "alpha")
 
@@ -524,6 +544,7 @@ fun NovaIslandContent(
                 activityCount = activityCount,
                 suggestions = suggestions,
                 onOpenPackage = onOpenPackage,
+                holeInset = holeInset,
                 widgetValues = widgetValues,
                 privacy = privacy
             )
@@ -534,6 +555,7 @@ fun NovaIslandContent(
         if (secondary != null && settings.showSecondActivity && !expanded) {
             Box(
                 modifier = Modifier
+                    .padding(top = holeInset)
                     .size(compactHeight)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
@@ -570,6 +592,7 @@ private fun CapsuleBody(
     activityCount: Int,
     suggestions: List<Pair<String, String>>,
     onOpenPackage: (String) -> Unit,
+    holeInset: Dp = 0.dp,
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
 ) {
@@ -594,21 +617,24 @@ private fun CapsuleBody(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-            // Idle / glow: only the app icon, no text.
+            // Idle / glow: one row of live values under the hole, never split around it.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(top = holeInset)
                     .alpha(if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) 1f else 0f),
                 contentAlignment = Alignment.Center
             ) {
-                // The resting pill is exactly the punch hole, so the Pixel 8 status bar keeps its
-                // clock and battery: nothing is drawn beside the hole in this state.
-                if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
-                    IslandAppIcon(
-                        event,
-                        size = (compactHeight - 12.dp).coerceAtMost(18.dp),
-                        radius = 6.dp
-                    )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (privacy.camera) WidgetBadge("📷")
+                    if (privacy.microphone) WidgetBadge("🎤")
+                    if (mode == IslandMode.GLOW) IslandAppIcon(event, size = 16.dp, radius = 5.dp)
+                    IslandWidgets.enabled(settings).forEach { widget ->
+                        WidgetBadge(widget, widgetValues[widget].orEmpty())
+                    }
                 }
             }
 
@@ -616,6 +642,7 @@ private fun CapsuleBody(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(top = holeInset)
                     .alpha(if (mode == IslandMode.EVENT_COMPACT) (1f - expand).coerceIn(0f, 1f) else 0f),
                 contentAlignment = Alignment.Center
             ) {
@@ -626,7 +653,8 @@ private fun CapsuleBody(
                     if (privacy.camera) WidgetBadge("📷")
                     if (privacy.microphone) WidgetBadge("🎤")
                     if (settings.showAppIcon) {
-                        IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
+                        val iconSize = (compactHeight - 12.dp).coerceIn(16.dp, 22.dp)
+                        IslandAppIcon(event, size = iconSize, radius = iconSize / 2.6f)
                         Spacer(Modifier.width(7.dp))
                     }
                     Text(
@@ -686,7 +714,12 @@ private fun CapsuleBody(
 
             // Expanded card
             Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
-                Column(modifier = Modifier.fillMaxSize().padding(Metrics.l)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = holeInset)
+                        .padding(Metrics.l)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IslandAppIcon(event, size = Metrics.iconLarge, radius = 10.dp)
                         Spacer(Modifier.width(12.dp))

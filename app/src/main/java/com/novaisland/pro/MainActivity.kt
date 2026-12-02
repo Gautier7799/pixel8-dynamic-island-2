@@ -801,7 +801,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
                 }
                 ToggleRow(
                     tr("Aligner sur le poinçon"),
-                    tr("Pixel 8 : la capsule se place exactement sur le trou photo, sous la barre d'état"),
+                    tr("Pixel 8 : la capsule entoure le trou photo, son contenu passe sous la barre d'état"),
                     settings.autoAlign
                 ) { onSettingsChanged(settings.copy(autoAlign = it)) }
                 if (!settings.autoAlign) {
