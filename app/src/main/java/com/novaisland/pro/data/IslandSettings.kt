@@ -38,6 +38,7 @@ data class IslandSettings(
     val durations: Map<String, Int> = emptyMap(),
     val widgets: List<String> = emptyList(),
     val privacyDots: Boolean = false,
+    val eventStyles: Map<String, String> = emptyMap(),
     val hideStatusBar: Boolean = false,
     val hideInLandscape: Boolean = true,
     val silenceNotifications: Boolean = false,
@@ -76,6 +77,7 @@ data class IslandSettings(
         const val KEY_DURATIONS = "event_durations"
         const val KEY_WIDGETS = "idle_widgets"
         const val KEY_PRIVACY_DOTS = "privacy_dots"
+        const val KEY_EVENT_STYLES = "event_styles"
         const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
         const val KEY_HIDE_LANDSCAPE = "hide_landscape"
         const val KEY_SILENCE = "silence_shown"
@@ -149,6 +151,7 @@ object IslandSettingsStore {
         durations = EventDurations.parse(prefs.getString(IslandSettings.KEY_DURATIONS, "").orEmpty()),
         widgets = IslandWidget.parse(prefs.getString(IslandSettings.KEY_WIDGETS, "").orEmpty()),
         privacyDots = prefs.getBoolean(IslandSettings.KEY_PRIVACY_DOTS, false),
+        eventStyles = EventStyles.parse(prefs.getString(IslandSettings.KEY_EVENT_STYLES, "").orEmpty()),
         hideStatusBar = prefs.getBoolean(IslandSettings.KEY_HIDE_STATUS_BAR, false),
         hideInLandscape = prefs.getBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, true),
         silenceNotifications = prefs.getBoolean(IslandSettings.KEY_SILENCE, false),
@@ -185,6 +188,7 @@ object IslandSettingsStore {
         putString(IslandSettings.KEY_DURATIONS, EventDurations.format(settings.durations))
         putString(IslandSettings.KEY_WIDGETS, IslandWidget.format(settings.widgets))
         putBoolean(IslandSettings.KEY_PRIVACY_DOTS, settings.privacyDots)
+        putString(IslandSettings.KEY_EVENT_STYLES, EventStyles.format(settings.eventStyles))
         putBoolean(IslandSettings.KEY_HIDE_STATUS_BAR, settings.hideStatusBar)
         putBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, settings.hideInLandscape)
         putBoolean(IslandSettings.KEY_SILENCE, settings.silenceNotifications)

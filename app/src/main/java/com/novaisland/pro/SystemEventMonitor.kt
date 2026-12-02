@@ -17,6 +17,7 @@ import com.novaisland.pro.data.SystemEvent
 class SystemEventMonitor(
     private val context: Context,
     private val enabled: () -> Boolean,
+    private val styles: () -> Map<String, String> = { emptyMap() },
     private val emit: (IslandEvent) -> Unit
 ) {
     private var registered = false
@@ -26,22 +27,22 @@ class SystemEventMonitor(
             if (!enabled()) return
             when (intent?.action) {
                 Intent.ACTION_POWER_CONNECTED ->
-                    emit(SystemEvent.CHARGING_STARTED.toEvent(batteryPercent()))
+                    emit(SystemEvent.CHARGING_STARTED.toEvent(batteryPercent(), styles()))
                 Intent.ACTION_POWER_DISCONNECTED ->
-                    emit(SystemEvent.CHARGING_STOPPED.toEvent())
+                    emit(SystemEvent.CHARGING_STOPPED.toEvent(styles = styles()))
                 Intent.ACTION_BATTERY_LOW ->
-                    emit(SystemEvent.BATTERY_LOW.toEvent(batteryPercent()))
+                    emit(SystemEvent.BATTERY_LOW.toEvent(batteryPercent(), styles()))
                 AudioManager.ACTION_HEADSET_PLUG -> {
                     val plugged = intent.getIntExtra("state", 0) == 1
                     val event = if (plugged) SystemEvent.HEADPHONES_CONNECTED else SystemEvent.HEADPHONES_DISCONNECTED
-                    emit(event.toEvent(intent.getStringExtra("name").orEmpty()))
+                    emit(event.toEvent(intent.getStringExtra("name").orEmpty(), styles()))
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED ->
-                    emit(SystemEvent.USB_CONNECTED.toEvent())
+                    emit(SystemEvent.USB_CONNECTED.toEvent(styles = styles()))
                 UsbManager.ACTION_USB_DEVICE_DETACHED ->
-                    emit(SystemEvent.USB_DISCONNECTED.toEvent())
+                    emit(SystemEvent.USB_DISCONNECTED.toEvent(styles = styles()))
                 Intent.ACTION_USER_PRESENT ->
-                    emit(SystemEvent.DEVICE_UNLOCKED.toEvent())
+                    emit(SystemEvent.DEVICE_UNLOCKED.toEvent(styles = styles()))
             }
         }
     }
