@@ -36,10 +36,11 @@ class CapsuleSpecTest {
         // A narrow phone keeps room on both sides of the camera instead of covering the icons.
         val narrow = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 320)
 
-        assertEquals(240, narrow.barWidthDp)
+        assertEquals(232, narrow.barWidthDp)
+        assertEquals(105, narrow.besideHoleDp)
         assertTrue(
             narrow.barWidthDp <=
-                320 - CapsuleSpecMapper.CLOCK_RESERVE_DP - CapsuleSpecMapper.LTE_RESERVE_DP + 1
+                320 - CapsuleSpecMapper.CLOCK_RESERVE_DP - CapsuleSpecMapper.LTE_RESERVE_DP
         )
     }
 
