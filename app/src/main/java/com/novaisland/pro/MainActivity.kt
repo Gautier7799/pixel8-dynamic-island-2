@@ -1,9 +1,11 @@
 package com.novaisland.pro
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
@@ -15,6 +17,8 @@ import android.text.TextUtils
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -94,11 +98,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.notifications.TestNotifier
 import com.novaisland.pro.data.LoggedNotification
 import com.novaisland.pro.data.NotificationLog
 import com.novaisland.pro.ui.IslandGreen
@@ -336,6 +342,27 @@ fun StudioScreen(
     settings: IslandSettings
 ) {
     val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            Toast.makeText(context, tr("Autorisez les notifications pour lancer le test"), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Real notifications need both the listener access and, on 13+, the runtime permission. */
+    fun runNotificationTest(send: (Context) -> Unit) {
+        if (!notificationsOn) {
+            Toast.makeText(context, tr("Activez l'accès aux notifications d'abord"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val missingPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        if (missingPermission) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        send(context)
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
@@ -435,6 +462,43 @@ fun StudioScreen(
             }
         }
 
+        Spacer(Modifier.height(24.dp))
+        Text(tr("Notifications réelles"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Une vraie notification système : le service la lit, l'île l'affiche"),
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 14.dp)
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LabButton(tr("Notification simple"), Modifier.fillMaxWidth()) {
+                runNotificationTest { TestNotifier.sendPlain(it) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                LabButton(tr("Boutons + réponse"), Modifier.weight(1f)) {
+                    runNotificationTest { TestNotifier.sendWithActions(it) }
+                }
+                LabButton(tr("Progression"), Modifier.weight(1f)) {
+                    runNotificationTest { TestNotifier.sendProgress(it) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                LabButton(tr("Deux à la suite"), Modifier.weight(1f)) {
+                    runNotificationTest { TestNotifier.sendPair(it) }
+                }
+                LabButton(tr("Appel en cours"), Modifier.weight(1f)) {
+                    runNotificationTest { TestNotifier.sendOngoingCall(it) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                LabButton(tr("Appel entrant"), Modifier.weight(1f)) {
+                    runNotificationTest { TestNotifier.sendIncomingCall(it) }
+                }
+                LabButton(tr("Tout effacer"), Modifier.weight(1f)) {
+                    TestNotifier.cancelAll(context)
+                }
+            }
+        }
+
         Spacer(Modifier.height(20.dp))
         OutlinedButton(
             onClick = { IslandBus.clear() },
@@ -485,7 +549,27 @@ fun StudioScreen(
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        val lastReply = diagnostics.getString(IslandSettings.KEY_LAST_TEST_REPLY, null)
+        if (lastReply != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                tr("Réponse reçue du test") + " : " + lastReply,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(Modifier.height(40.dp))
+    }
+}
+
+@Composable
+private fun LabButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.height(46.dp),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Text(label, fontSize = 12.5.sp, maxLines = 1)
     }
 }
 

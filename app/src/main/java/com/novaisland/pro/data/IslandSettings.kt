@@ -75,6 +75,7 @@ data class IslandSettings(
         const val KEY_LAST_EVENT_TS = "last_event_ts"
         const val KEY_LAST_EVENT_TYPE = "last_event_type"
         const val KEY_LAST_EVENT_APP = "last_event_app"
+        const val KEY_LAST_TEST_REPLY = "last_test_reply"
     }
 }
 
