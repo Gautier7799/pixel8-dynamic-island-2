@@ -46,6 +46,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -121,6 +123,8 @@ import com.novaisland.pro.data.PixelGeometry
 import com.novaisland.pro.data.LockScreenBridge
 import com.novaisland.pro.data.MediaSessionBridge
 import com.novaisland.pro.data.NotificationLog
+import com.novaisland.pro.data.NotificationProgressPoint
+import com.novaisland.pro.data.NotificationProgressSegment
 import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.Metrics
 import com.novaisland.pro.ui.NovaTheme
@@ -159,6 +163,10 @@ data class IslandEvent(
     val appLabel: String = "Notification",
     val appIcon: Bitmap? = null,
     val progress: Int? = null,
+    val progressMax: Int? = null,
+    val progressSegments: List<NotificationProgressSegment> = emptyList(),
+    val progressPoints: List<NotificationProgressPoint> = emptyList(),
+    val progressIndeterminate: Boolean = false,
     val timerEnd: Long? = null,
     val callStart: Long? = null,
     val actions: List<IslandAction> = emptyList(),
@@ -170,7 +178,7 @@ data class IslandEvent(
     val replyResultKey: String? = null
 ) {
     val priority: Int
-        get() = IslandPriority.rank(type, isTimer = timerEnd != null, hasProgress = progress != null)
+        get() = IslandPriority.rank(type, isTimer = timerEnd != null, hasProgress = progress != null || progressIndeterminate)
 
     val color: Color
         get() = try {
@@ -279,23 +287,87 @@ private fun IslandAppIcon(event: IslandEvent, size: Dp, radius: Dp) {
     }
 }
 
-/** Thin progress track used for downloads and other long-running tasks. */
+/** Progress track for classic downloads and Android 16+ segmented ProgressStyle activities. */
 @Composable
-private fun IslandProgress(progress: Int, accent: Color) {
-    Box(
+private fun IslandProgress(
+    progress: Int,
+    accent: Color,
+    progressMax: Int,
+    segments: List<NotificationProgressSegment>,
+    points: List<NotificationProgressPoint>,
+    indeterminate: Boolean
+) {
+    val safeMax = progressMax.coerceAtLeast(1)
+    val progressFraction = progress.coerceIn(0, 100) / 100f
+    val transition = rememberInfiniteTransition(label = "islandProgress")
+    val indeterminatePosition by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "indeterminateProgress"
+    )
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(3.dp)
+            .height(5.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(Color.White.copy(alpha = 0.14f))
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth((progress.coerceIn(0, 100)) / 100f)
-                .fillMaxHeight()
-                .clip(CircleShape)
-                .background(accent)
-        )
+        if (segments.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                segments.forEach { segment ->
+                    val segmentColor = if (segment.color == 0) {
+                        accent.copy(alpha = 0.58f)
+                    } else {
+                        Color(segment.color)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(segment.length.coerceAtLeast(1).toFloat())
+                            .fillMaxHeight()
+                            .background(segmentColor)
+                    )
+                }
+            }
+        }
+
+        if (indeterminate) {
+            val indicatorWidth = maxWidth * 0.28f
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = (maxWidth - indicatorWidth) * indeterminatePosition)
+                    .width(indicatorWidth)
+                    .fillMaxHeight()
+                    .background(accent, CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight()
+                    .fillMaxWidth(progressFraction)
+                    .background(Color.White.copy(alpha = 0.22f))
+            )
+            points.filter { it.position in 1 until safeMax }.take(4).forEach { point ->
+                val pointColor = if (point.color == 0) accent else Color(point.color)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = maxWidth * (point.position.toFloat() / safeMax) - 2.dp)
+                        .size(4.dp)
+                        .background(pointColor, CircleShape)
+                        .border(0.5.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
+                )
+            }
+        }
     }
 }
 
@@ -619,6 +691,7 @@ private fun CapsuleBody(
     val headerSubtitle = when {
         event.isCall -> tr("En cours") + " — " + formatRemaining(callElapsed ?: 0L)
         isMedia -> media!!.artist.ifBlank { media.packageName }
+        event.progressIndeterminate -> "Téléchargement — " + tr("En cours")
         event.progress != null -> "Téléchargement — ${event.progress}%"
         event.timerEnd != null -> formatRemaining(remaining ?: 0L)
         else -> event.appLabel
@@ -703,8 +776,8 @@ private fun CapsuleBody(
                     Spacer(Modifier.width(cutoutWidth))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         when {
-                            event.progress != null -> Text(
-                                "${event.progress}%",
+                            event.progress != null || event.progressIndeterminate -> Text(
+                                if (event.progressIndeterminate) "…" else "${event.progress}%",
                                 color = event.color,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -796,7 +869,7 @@ private fun CapsuleBody(
                     Spacer(Modifier.height(12.dp))
 
                     when {
-                        event.progress != null -> {
+                        event.progress != null || event.progressIndeterminate -> {
                             Text(
                                 text = body,
                                 color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
@@ -805,7 +878,14 @@ private fun CapsuleBody(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(8.dp))
-                            IslandProgress(event.progress ?: 0, accent)
+                            IslandProgress(
+                                progress = event.progress ?: 0,
+                                accent = accent,
+                                progressMax = event.progressMax ?: 100,
+                                segments = event.progressSegments,
+                                points = event.progressPoints,
+                                indeterminate = event.progressIndeterminate
+                            )
                         }
                         event.timerEnd != null -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {

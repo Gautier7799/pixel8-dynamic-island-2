@@ -67,10 +67,15 @@ class NovaNotificationListener : NotificationListenerService() {
 
         // A download reports itself as ongoing with a progress bar; it is exactly what the user
         // wants to watch, so ongoing only disqualifies notifications without progress.
+        val progressIndeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        val progressSegments = NotificationClassifier.progressSegments(extras)
+        val progressPoints = NotificationClassifier.progressPoints(extras)
+        val progressMax = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0).takeIf { it > 0 }
+            ?: progressSegments.sumOf { it.length }.takeIf { it > 0 }
         val progress = NotificationClassifier.progressPercent(
             progress = extras.getInt(Notification.EXTRA_PROGRESS, -1),
-            max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0),
-            indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+            max = progressMax ?: 0,
+            indeterminate = progressIndeterminate
         )
         val ranking = rankingOf(sbn.key)
         val silent = NotificationClassifier.isSilent(
@@ -81,7 +86,7 @@ class NovaNotificationListener : NotificationListenerService() {
 
         if (!isMedia && !isCall && !isNav) {
             if (silent) return
-            if (progress == null &&
+            if (progress == null && !progressIndeterminate &&
                 ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing)
             ) return
         }
@@ -155,6 +160,10 @@ class NovaNotificationListener : NotificationListenerService() {
                 appLabel = appLabel,
                 appIcon = appIcon(sbn.packageName),
                 progress = progress,
+                progressMax = progressMax,
+                progressSegments = progressSegments,
+                progressPoints = progressPoints,
+                progressIndeterminate = progressIndeterminate,
                 timerEnd = timerEnd,
                 actions = actions.map { IslandAction(it.first, it.second) },
                 isCall = isCall,
