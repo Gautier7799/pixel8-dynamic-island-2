@@ -57,8 +57,9 @@ jobs:
           retry() {
             for attempt in 1 2 3; do
               "$@" && return 0
-              echo "attempt $attempt failed, retrying in $((attempt * 30))s"
-              sleep $((attempt * 30))
+              wait=$((attempt * 60))
+              echo "attempt $attempt failed, retrying in ${wait}s"
+              sleep $wait
             done
             return 1
           }
