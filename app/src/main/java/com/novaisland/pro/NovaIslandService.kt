@@ -108,10 +108,14 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
-import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
+import com.novaisland.pro.data.CapsuleMoment
+import com.novaisland.pro.data.CapsuleSpecMapper
+import com.novaisland.pro.data.DismissalPolicy
+import com.novaisland.pro.data.IslandExpiry
 import com.novaisland.pro.data.IslandPriority
 import com.novaisland.pro.data.IslandQueue
+import com.novaisland.pro.data.IslandSnapshot
 import com.novaisland.pro.data.EventDurations
 import com.novaisland.pro.data.CapsulePaint
 import com.novaisland.pro.data.IslandSettingsStore
@@ -167,7 +171,15 @@ data class IslandEvent(
     val packageName: String? = null,
     val replyAction: PendingIntent? = null,
     val replyInputs: Array<RemoteInput>? = null,
-    val replyResultKey: String? = null
+    val replyResultKey: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    /** When the data becomes outdated: the capsule dims but stays. */
+    val staleAt: Long? = null,
+    /** When the activity must leave the capsule, whatever its eight-hour cap. */
+    val endsAt: Long? = null,
+    val dismissal: DismissalPolicy = DismissalPolicy.DEFAULT,
+    /** Tie-breaker between activities of the same rank. */
+    val relevance: Float = 0f
 ) {
     val priority: Int
         get() = IslandPriority.rank(type, isTimer = timerEnd != null, hasProgress = progress != null)
@@ -182,31 +194,13 @@ data class IslandEvent(
 
 data class IslandAction(val title: String, val intent: PendingIntent)
 
+private const val KEY_QUEUE_SNAPSHOT = "island_queue_snapshot"
+
 private val ClockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
 private fun formatRemaining(millis: Long): String {
     val total = (millis / 1000).coerceAtLeast(0)
     return "%d:%02d".format(total / 60, total % 60)
-}
-
-/** Compact capsule dimensions per preset; AUTO hugs the camera cutout of the device. */
-private fun capsuleWidth(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
-    // AUTO hugs the punch hole: a thin pill that covers the camera and nothing more.
-    CapsuleStyle.AUTO -> max(cutoutDp + 14, 30).dp
-    CapsuleStyle.COMPACT -> 84.dp
-    CapsuleStyle.IPHONE -> 126.dp
-    CapsuleStyle.LARGE -> 158.dp
-    CapsuleStyle.CUSTOM -> customDp.coerceIn(24, 320).dp
-    else -> max(cutoutDp + 14, 30).dp
-}
-
-private fun capsuleHeight(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
-    CapsuleStyle.AUTO -> max(cutoutDp + 8, 20).dp
-    CapsuleStyle.COMPACT -> 26.dp
-    CapsuleStyle.IPHONE -> 37.dp
-    CapsuleStyle.LARGE -> 40.dp
-    CapsuleStyle.CUSTOM -> customDp.coerceIn(18, 120).dp
-    else -> max(cutoutDp + 8, 20).dp
 }
 
 /** Bars that mimic the iOS waveform shown while audio plays. */
@@ -334,14 +328,32 @@ fun NovaIslandContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxWidth = configuration.screenWidthDp.dp - 24.dp
 
-    val tinyWidth = capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
-    val tinyHeight = capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
-    val barWidth = when (settings.capsuleStyle) {
-        CapsuleStyle.LARGE -> 200.dp
-        CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
-        else -> minOf(240.dp, maxWidth)
+    // Every dimension comes from CapsuleSpecMapper: presets, bar, card and the rule that a bar too
+    // narrow to split around the hole falls back to the minimal presentation.
+    val capsuleMetrics = remember(
+        settings.capsuleStyle,
+        settings.widthDp,
+        settings.heightDp,
+        cutoutDp,
+        configuration.screenWidthDp
+    ) {
+        CapsuleSpecMapper.metrics(
+            style = settings.capsuleStyle,
+            cutoutDp = cutoutDp,
+            customWidthDp = settings.widthDp,
+            customHeightDp = settings.heightDp,
+            screenWidthDp = configuration.screenWidthDp
+        )
     }
-    val barHeight = maxOf(tinyHeight, 30.dp)
+    val idleSpec = CapsuleSpecMapper.spec(CapsuleMoment.IDLE, capsuleMetrics)
+    val compactSpec = CapsuleSpecMapper.spec(CapsuleMoment.COMPACT, capsuleMetrics)
+    val expandedSpec = CapsuleSpecMapper.spec(CapsuleMoment.EXPANDED, capsuleMetrics)
+    val minimalOnly = compactSpec.minimalOnly
+
+    val tinyWidth = idleSpec.widthDp.dp.coerceAtMost(maxWidth)
+    val tinyHeight = idleSpec.heightDp.dp
+    val barWidth = compactSpec.widthDp.dp
+    val barHeight = compactSpec.heightDp.dp
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
     val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
@@ -350,7 +362,8 @@ fun NovaIslandContent(
         emptyList()
     }
     val idleWidgetsWidth = ((idleWidgets.size + if (privacy.active) 1 else 0) * 34).dp
-    val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
+    val expandedWidth = expandedSpec.widthDp.dp
+    val expandedHeight = expandedSpec.heightDp.dp
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
@@ -370,7 +383,7 @@ fun NovaIslandContent(
     LaunchedEffect(expanded) {
         val target = if (expanded) 1f else 0f
         if (animationsEnabled) {
-            expand.animateTo(target, spring(dampingRatio = 0.82f, stiffness = 420f))
+            expand.animateTo(target, spring(dampingRatio = 0.72f, stiffness = 300f))
         } else {
             expand.snapTo(target)
         }
@@ -382,19 +395,29 @@ fun NovaIslandContent(
             idleWidgets.isNotEmpty() || privacy.active -> compactWidth + idleWidgetsWidth
             else -> compactWidth
         },
-        spring(dampingRatio = 0.8f, stiffness = 400f),
+        spring(dampingRatio = 0.62f, stiffness = 200f),
         label = "baseWidth"
     )
     val baseHeight by animateDpAsState(
         if (mode == IslandMode.EVENT_COMPACT) barHeight else compactHeight,
-        spring(dampingRatio = 0.8f, stiffness = 400f),
+        spring(dampingRatio = 0.62f, stiffness = 200f),
         label = "baseHeight"
     )
     val barRadius = minOf(baseHeight / 2, settings.cornerDp.dp)
     val animatedWidth = baseWidth + (expandedWidth - baseWidth) * expand.value
-    val animatedHeight = baseHeight + (Metrics.cardHeight - baseHeight) * expand.value
+    val animatedHeight = baseHeight + (expandedHeight - baseHeight) * expand.value
     val cornerRadius = barRadius + (Metrics.cardRadius - barRadius) * expand.value
     val visible by animateFloatAsState(1f, tween(200), label = "alpha")
+    // The shape grows first, the words follow: the delay is what makes the transition read as one
+    // gesture instead of a resize with text glued on.
+    val compactAlpha by animateFloatAsState(
+        targetValue = if (mode == IslandMode.EVENT_COMPACT) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = 300,
+            delayMillis = if (mode == IslandMode.EVENT_COMPACT) 240 else 0
+        ),
+        label = "compactAlpha"
+    )
 
     val view = LocalView.current
     LaunchedEffect(mode) {
@@ -422,19 +445,21 @@ fun NovaIslandContent(
     val body = if (settings.privacyMode) tr("Contenu masqué") else event.text
 
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(event.timerEnd, event.callStart) {
-        while (event.timerEnd != null || event.callStart != null) {
+    LaunchedEffect(event.timerEnd, event.callStart, event.staleAt) {
+        while (event.timerEnd != null || event.callStart != null || event.staleAt != null) {
             now = System.currentTimeMillis()
             delay(1000)
         }
     }
     val remaining = event.timerEnd?.let { (it - now).coerceAtLeast(0) }
+    val stale = event.staleAt?.let { now >= it } ?: false
+    val staleAlpha by animateFloatAsState(if (stale) 0.55f else 1f, tween(400), label = "stale")
 
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
                 .size(animatedWidth, animatedHeight)
-                .alpha(visible)
+                .alpha(visible * staleAlpha)
                 .then(
                     if (settings.shadow) {
                         Modifier.shadow(
@@ -532,6 +557,8 @@ fun NovaIslandContent(
                 suggestions = suggestions,
                 onOpenPackage = onOpenPackage,
                 cutoutWidth = compactWidth,
+                minimalOnly = minimalOnly,
+                compactAlpha = compactAlpha,
                 widgetValues = widgetValues,
                 privacy = privacy
             )
@@ -579,6 +606,8 @@ private fun CapsuleBody(
     suggestions: List<Pair<String, String>>,
     onOpenPackage: (String) -> Unit,
     cutoutWidth: Dp = 0.dp,
+    minimalOnly: Boolean = false,
+    compactAlpha: Float = 1f,
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
 ) {
@@ -655,7 +684,7 @@ private fun CapsuleBody(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(if (mode == IslandMode.EVENT_COMPACT) (1f - expand).coerceIn(0f, 1f) else 0f),
+                    .alpha(compactAlpha * (1f - expand).coerceIn(0f, 1f)),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -684,7 +713,7 @@ private fun CapsuleBody(
                         )
                     }
                     Spacer(Modifier.width(cutoutWidth))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    if (!minimalOnly) Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         when {
                             event.progress != null -> Text(
                                 "${event.progress}%",
@@ -1092,6 +1121,23 @@ class NovaIslandService : AccessibilityService() {
         }
     }
 
+    /**
+     * Retires activities that reached their end or the eight-hour cap. Without this, a download or
+     * a navigation that never sends a final update stays in the capsule forever.
+     */
+    private val expiryTicker = object : Runnable {
+        override fun run() {
+            val pruned = IslandExpiry.prune(System.currentTimeMillis(), eventsState.value)
+            if (pruned.size != eventsState.value.size) {
+                eventsState.value = pruned
+                currentIndexState.value = 0
+                persistQueue()
+                if (pruned.isEmpty()) setMode(IslandMode.IDLE)
+            }
+            handler.postDelayed(this, 15_000L)
+        }
+    }
+
     private val handler = Handler(Looper.getMainLooper())
     private val busEvent: (IslandEvent) -> Unit = { showEvent(it) }
     private val busClear: () -> Unit = { clearIsland() }
@@ -1209,8 +1255,12 @@ class NovaIslandService : AccessibilityService() {
             putString(IslandSettings.KEY_LAST_EVENT_TYPE, event.type)
             putString(IslandSettings.KEY_LAST_EVENT_APP, event.appLabel)
         }
-        eventsState.value = IslandQueue.merge(eventsState.value, event)
+        eventsState.value = IslandExpiry.prune(
+            System.currentTimeMillis(),
+            IslandQueue.merge(eventsState.value, event)
+        )
         currentIndexState.value = 0
+        persistQueue()
         val settings = settingsState.value
         setMode(when {
             event.isCall -> IslandMode.EVENT_EXPANDED
@@ -1314,15 +1364,25 @@ class NovaIslandService : AccessibilityService() {
         EventDurations.secondsFor(settingsState.value, event) * 1000L
 
     private fun dismissEvent(key: String) {
-        val remaining = eventsState.value.filterNot { it.notificationKey == key }
+        val remaining = IslandQueue.end(eventsState.value, key, System.currentTimeMillis())
         if (remaining.size == eventsState.value.size) return
         eventsState.value = remaining
         currentIndexState.value = 0
+        persistQueue()
         if (remaining.isEmpty()) setMode(IslandMode.IDLE)
+    }
+
+    /** The queue survives a process death, like a Live Activity survives a relaunch. */
+    private fun persistQueue() {
+        if (!::prefs.isInitialized) return
+        prefs.edit()
+            .putString(KEY_QUEUE_SNAPSHOT, IslandSnapshot.encode(eventsState.value))
+            .apply()
     }
 
     private fun clearIsland() {
         eventsState.value = emptyList()
+        persistQueue()
         setMode(IslandMode.IDLE)
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
@@ -1503,6 +1563,10 @@ class NovaIslandService : AccessibilityService() {
         prefs = getSharedPreferences(IslandSettings.FILE, Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         settingsState.value = IslandSettingsStore.load(prefs)
+        eventsState.value = IslandQueue.restore(
+            IslandSnapshot.decode(prefs.getString(KEY_QUEUE_SNAPSHOT, null)),
+            System.currentTimeMillis()
+        )
 
         lifecycleOwner.onCreate()
         lifecycleOwner.onStart()
@@ -1656,6 +1720,9 @@ class NovaIslandService : AccessibilityService() {
         widgetTicker.run()
         handler.removeCallbacks(privacyTicker)
         privacyTicker.run()
+        handler.removeCallbacks(expiryTicker)
+        expiryTicker.run()
+        if (eventsState.value.isNotEmpty()) setMode(IslandMode.EVENT_COMPACT)
         IslandBus.onEvent(busEvent)
         IslandBus.onClear(busClear)
         IslandBus.onDismissed(busDismissed)
