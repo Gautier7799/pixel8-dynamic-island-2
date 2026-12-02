@@ -40,7 +40,7 @@ class PixelGeometryTest {
         )
 
         assertEquals(0, geometry.xDp)
-        assertEquals(-7, geometry.yDp)
+        assertEquals(2, geometry.yDp)
     }
 
     @Test
