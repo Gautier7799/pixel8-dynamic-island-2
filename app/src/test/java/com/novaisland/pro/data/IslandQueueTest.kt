@@ -43,6 +43,38 @@ class IslandQueueTest {
     }
 
     @Test
+    fun anImmediateDismissalFreesTheSlot() {
+        val event = message("k1", "v1").copy(dismissal = DismissalPolicy.IMMEDIATE)
+
+        assertEquals(0, IslandQueue.end(listOf(event), "k1", 1_000L).size)
+    }
+
+    @Test
+    fun anAfterDismissalKeepsTheSlotForItsGrace() {
+        val event = message("k1", "v1").copy(dismissal = DismissalPolicy.AFTER)
+
+        val ended = IslandQueue.end(listOf(event), "k1", 1_000L)
+
+        assertEquals(1, ended.size)
+        assertEquals(1_000L + IslandQueue.AFTER_GRACE_MS, ended[0].endsAt)
+    }
+
+    @Test
+    fun endingAnotherKeyLeavesTheQueueAlone() {
+        val event = message("k1", "v1").copy(dismissal = DismissalPolicy.IMMEDIATE)
+
+        assertEquals(listOf(event), IslandQueue.end(listOf(event), "k2", 1_000L))
+    }
+
+    @Test
+    fun aRestoredQueueDropsWhatExpiredMeanwhile() {
+        val live = message("k1", "v1").copy(createdAt = 5_000L)
+        val dead = message("k2", "v2").copy(endsAt = 0L)
+
+        assertEquals(listOf(live), IslandQueue.restore(listOf(live, dead), 5_000L))
+    }
+
+    @Test
     fun repeatingTheSameLabTestDoesNotStackCopies() {
         val labEvent = IslandEvent(type = "MSG", title = "Message", text = "Salut", appLabel = "Message")
 

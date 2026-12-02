@@ -1,0 +1,73 @@
+package com.novaisland.pro.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CapsuleSpecTest {
+
+    private val pixel8 = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, cutoutDp = 22, 0, 0, 412)
+
+    @Test
+    fun autoHugsTheHole() {
+        assertEquals(36, pixel8.idleWidthDp)
+        assertEquals(30, pixel8.idleHeightDp)
+        assertEquals(240, pixel8.barWidthDp)
+        assertEquals(30, pixel8.barHeightDp)
+        assertEquals(109, pixel8.besideHoleDp)
+        assertTrue(pixel8.compactFits)
+    }
+
+    @Test
+    fun theCardNeverGrowsWiderThanTheScreen() {
+        val narrow = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 320)
+
+        assertEquals(296, narrow.cardWidthDp)
+        assertEquals(170, narrow.cardHeightDp)
+    }
+
+    @Test
+    fun aBarTooNarrowToSplitFallsBackToTheMinimalPresentation() {
+        val tiny = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 150)
+
+        assertFalse(tiny.compactFits)
+        val spec = CapsuleSpecMapper.spec(CapsuleMoment.COMPACT, tiny)
+        assertTrue(spec.minimalOnly)
+        assertEquals(tiny.idleWidthDp, spec.widthDp)
+    }
+
+    @Test
+    fun theCustomPresetKeepsTheUserSizes() {
+        val custom = CapsuleSpecMapper.metrics(CapsuleStyle.CUSTOM, 22, 200, 50, 412)
+
+        assertEquals(200, custom.idleWidthDp)
+        assertEquals(50, custom.idleHeightDp)
+        assertEquals(200, custom.barWidthDp)
+        assertEquals(50, custom.barHeightDp)
+    }
+
+    @Test
+    fun thePresetsKeepTheirHistoricSizes() {
+        assertEquals(84, CapsuleSpecMapper.idleWidth(CapsuleStyle.COMPACT, 22, 0))
+        assertEquals(26, CapsuleSpecMapper.idleHeight(CapsuleStyle.COMPACT, 22, 0))
+        assertEquals(126, CapsuleSpecMapper.idleWidth(CapsuleStyle.IPHONE, 22, 0))
+        assertEquals(37, CapsuleSpecMapper.idleHeight(CapsuleStyle.IPHONE, 22, 0))
+        assertEquals(158, CapsuleSpecMapper.idleWidth(CapsuleStyle.LARGE, 22, 0))
+        assertEquals(200, CapsuleSpecMapper.barWidth(CapsuleStyle.LARGE, 0, 412))
+    }
+
+    @Test
+    fun theExpandedCardIsReadTopDown() {
+        val spec = CapsuleSpecMapper.spec(CapsuleMoment.EXPANDED, pixel8)
+
+        assertEquals(371, spec.widthDp)
+        assertEquals(170, spec.heightDp)
+        assertEquals(
+            listOf(RegionPosition.CENTER, RegionPosition.BOTTOM),
+            spec.regions.map { it.position }
+        )
+        assertTrue(spec.regions[0].priority > spec.regions[1].priority)
+        assertEquals(Placement.DEFAULT, spec.regions[0].placement)
+    }
+}
