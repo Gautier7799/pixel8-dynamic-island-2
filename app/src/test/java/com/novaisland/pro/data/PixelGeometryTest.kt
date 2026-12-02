@@ -44,6 +44,21 @@ class PixelGeometryTest {
     }
 
     @Test
+    fun capsuleTopIsClampedToTheDisplayBoundary() {
+        val geometry = PixelGeometry.fromCutout(
+            left = 511,
+            top = 0,
+            right = 569,
+            bottom = 30,
+            screenWidthPx = 1080,
+            density = 2.5f,
+            capsuleHeightDp = 37f
+        )
+
+        assertEquals(0, geometry.yDp)
+    }
+
+    @Test
     fun invalidDensityProducesNoOffset() {
         assertEquals(
             IslandGeometry(0, 0),
