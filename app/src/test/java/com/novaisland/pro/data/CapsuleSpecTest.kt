@@ -22,6 +22,14 @@ class CapsuleSpecTest {
     }
 
     @Test
+    fun theCardIsTallEnoughForItsActionRow() {
+        // The answer, media and message buttons sit at the bottom: the card may never shrink under
+        // header + gap + body + actions + margins, or they are clipped.
+        assertTrue(CapsuleSpecMapper.CARD_HEIGHT_DP >= CapsuleSpecMapper.CARD_MIN_CONTENT_DP)
+        assertEquals(CapsuleSpecMapper.CARD_HEIGHT_DP, pixel8.cardHeightDp)
+    }
+
+    @Test
     fun bothSlotsOpenOnAPixel8() {
         val slots = CapsuleSpecMapper.slots(pixel8)
 
@@ -82,8 +90,7 @@ class CapsuleSpecTest {
         val narrow = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 320)
 
         assertEquals(296, narrow.cardWidthDp)
-        // 160: the system truncates a Live Activity taller than that.
-        assertEquals(160, narrow.cardHeightDp)
+        assertEquals(176, narrow.cardHeightDp)
     }
 
     @Test
@@ -129,7 +136,7 @@ class CapsuleSpecTest {
         val spec = CapsuleSpecMapper.spec(CapsuleMoment.EXPANDED, pixel8)
 
         assertEquals(371, spec.widthDp)
-        assertEquals(160, spec.heightDp)
+        assertEquals(176, spec.heightDp)
         assertEquals(
             listOf(RegionPosition.CENTER, RegionPosition.BOTTOM),
             spec.regions.map { it.position }

@@ -65,8 +65,12 @@ object CapsuleSpecMapper {
     const val BAR_MIN_HEIGHT_DP = 30
     const val CARD_WIDTH_DP = 371
 
-    /** The system truncates a Live Activity taller than 160 points, so the card stays under it. */
-    const val CARD_HEIGHT_DP = 160
+    /**
+     * Header (40) + gap (12) + one body line (24) + action row (32) + both margins (32). Android has
+     * no 160 pt truncation like iOS, and 160 clipped the answer/media/message buttons.
+     */
+    const val CARD_MIN_CONTENT_DP = 40 + 12 + 24 + 32 + 32
+    const val CARD_HEIGHT_DP = 176
 
     /** A title needs this much room; under it the leading slot keeps the icon alone. */
     const val LEADING_TITLE_MIN_DP = 110

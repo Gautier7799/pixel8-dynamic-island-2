@@ -48,6 +48,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -860,127 +863,113 @@ private fun CapsuleBody(
                     }
 
                     Spacer(Modifier.height(12.dp))
+                    // The body scrolls: a long notification must never push the buttons out of the card.
+                    Column(
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    ) {
 
-                    when {
-                        event.progress != null -> {
-                            Text(
-                                text = body,
-                                color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
-                                fontSize = 12.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            IslandProgress(event.progress ?: 0, accent)
-                        }
-                        event.timerEnd != null -> {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = formatRemaining(remaining ?: 0L),
-                                    color = Color.White,
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.Light,
-                                    letterSpacing = (-0.5).sp
-                                )
-                                Spacer(Modifier.width(10.dp))
+                        when {
+                            event.progress != null -> {
                                 Text(
                                     text = body,
-                                    color = Color.White.copy(alpha = Metrics.SECONDARY_ALPHA),
-                                    fontSize = 12.sp,
-                                    maxLines = 2,
+                                    color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                Spacer(Modifier.height(8.dp))
+                                IslandProgress(event.progress ?: 0, accent)
                             }
-                        }
-                        event.type == "MUSIC" -> {
-                            if (media != null) {
-                                MediaExpanded(media, accent)
-                            } else {
+                            event.timerEnd != null -> {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    AudioVisualizer(color = event.color, barHeight = 18.dp, barWidth = 3.dp)
-                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = formatRemaining(remaining ?: 0L),
+                                        color = Color.White,
+                                        fontSize = 26.sp,
+                                        fontWeight = FontWeight.Light,
+                                        letterSpacing = (-0.5).sp
+                                    )
+                                    Spacer(Modifier.width(10.dp))
                                     Text(
                                         text = body,
-                                        color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
-                                        fontSize = 12.5.sp,
+                                        color = Color.White.copy(alpha = Metrics.SECONDARY_ALPHA),
+                                        fontSize = 12.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
-                        }
-                        else -> Text(
-                            text = body,
-                            color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-
-                    if (suggestions.isNotEmpty() && expanded) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            tr("Applications récentes"),
-                            color = Color.White.copy(alpha = Metrics.TERTIARY_ALPHA),
-                            fontSize = 10.5.sp
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            suggestions.take(3).forEach { (pkg, label) ->
-                                Box(
-                                    modifier = Modifier
-                                        .height(30.dp)
-                                        .clip(RoundedCornerShape(15.dp))
-                                        .background(Color.White.copy(alpha = 0.10f))
-                                        .combinedClickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = { onOpenPackage(pkg) }
+                            event.type == "MUSIC" -> {
+                                if (media != null) {
+                                    MediaExpanded(media, accent)
+                                } else {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        AudioVisualizer(color = event.color, barHeight = 18.dp, barWidth = 3.dp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(
+                                            text = body,
+                                            color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
+                                            fontSize = 12.5.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        .padding(horizontal = 12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        label,
-                                        color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
-                                        fontSize = 11.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    }
+                                }
+                            }
+                            else -> Text(
+                                text = body,
+                                color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
+                                fontSize = 13.sp,
+                                lineHeight = 17.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (suggestions.isNotEmpty() && expanded) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                tr("Applications récentes"),
+                                color = Color.White.copy(alpha = Metrics.TERTIARY_ALPHA),
+                                fontSize = 10.5.sp
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                suggestions.take(3).forEach { (pkg, label) ->
+                                    Box(
+                                        modifier = Modifier
+                                            .height(30.dp)
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .background(Color.White.copy(alpha = 0.10f))
+                                            .combinedClickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = { onOpenPackage(pkg) }
+                                            )
+                                            .padding(horizontal = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            label,
+                                            color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
+                                            fontSize = 11.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
+
                     }
 
-                    Spacer(Modifier.weight(1f))
-
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (settings.enableReply && event.replyInputs != null) {
-                            Box(
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(accent.copy(alpha = 0.18f))
-                                    .combinedClickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = onReply
-                                    )
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    tr("Répondre"),
-                                    color = accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                        }
-                            event.actions.take(2).forEach { action ->
+                        // A reply plus two actions no longer fit in 339 dp: scroll instead of clipping.
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (settings.enableReply && event.replyInputs != null) {
                                 Box(
                                     modifier = Modifier
                                         .height(32.dp)
@@ -989,42 +978,66 @@ private fun CapsuleBody(
                                         .combinedClickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null,
-                                            onClick = { runCatching { action.intent.send() } }
+                                            onClick = onReply
                                         )
                                         .padding(horizontal = 14.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        action.title,
+                                        tr("Répondre"),
                                         color = accent,
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
                             }
-                            Box(
-                                modifier = Modifier
-                                    .height(32.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(accent.copy(alpha = 0.18f))
-                                    .combinedClickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = onOpenApp
-                                    )
-                                    .padding(horizontal = 14.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(tr("Ouvrir"), color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                event.actions.take(2).forEach { action ->
+                                    Box(
+                                        modifier = Modifier
+                                            .height(32.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(accent.copy(alpha = 0.18f))
+                                            .combinedClickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = { runCatching { action.intent.send() } }
+                                            )
+                                            .padding(horizontal = 14.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            action.title,
+                                            color = accent,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
                                 }
-                            }
-                        Spacer(Modifier.weight(1f))
+                                Box(
+                                    modifier = Modifier
+                                        .height(32.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(accent.copy(alpha = 0.18f))
+                                        .combinedClickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = onOpenApp
+                                        )
+                                        .padding(horizontal = 14.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(tr("Ouvrir"), color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                        }
+                        Spacer(Modifier.width(8.dp))
                         if (activityCount > 1) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
