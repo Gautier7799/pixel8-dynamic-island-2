@@ -956,7 +956,7 @@ private fun CapsuleBody(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (settings.enableReply && event.replyInputs != null) {
-                                PillButton(tr("Répondre"), accent, onReply)
+                                PillButton(tr("Répondre"), accent, onClick = onReply)
                                 Spacer(Modifier.width(4.dp))
                                 Spacer(Modifier.width(8.dp))
                             }
@@ -965,7 +965,7 @@ private fun CapsuleBody(
                                     Spacer(Modifier.width(4.dp))
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                PillButton(tr("Ouvrir"), accent, onOpenApp, icon = Icons.Rounded.OpenInNew)
+                                PillButton(tr("Ouvrir"), accent, icon = Icons.Rounded.OpenInNew, onClick = onOpenApp)
                         }
                         Spacer(Modifier.width(8.dp))
                         if (activityCount > 1) {
@@ -1042,8 +1042,8 @@ private fun Pressable(
 private fun PillButton(
     label: String,
     accent: Color,
-    onClick: () -> Unit,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    onClick: () -> Unit
 ) {
     Pressable(onClick = onClick) { pressed ->
         Row(
