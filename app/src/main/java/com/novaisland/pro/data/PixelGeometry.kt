@@ -1,11 +1,14 @@
 package com.novaisland.pro.data
 
-/** Where the capsule sits, in dp, as an offset from the screen centre and from the top edge. */
+/** Position of the capsule in dp, relative to the display centre and top edge. */
 data class IslandGeometry(val xDp: Int, val yDp: Int)
 
 /**
- * Places the capsule on the display cutout, so it lands on the punch hole of a phone whose status
- * bar cannot be touched (Pixel 8 and friends) instead of relying on a hand-tuned preset.
+ * Aligns the capsule's centre with the physical display cutout.
+ *
+ * DisplayCutout bounds are supplied in physical display pixels. The overlay uses a
+ * top/centre-horizontal gravity, so x is a centre-relative offset and y is the
+ * capsule's top edge after centring it vertically over the cutout.
  */
 object PixelGeometry {
     fun fromCutout(
@@ -14,14 +17,27 @@ object PixelGeometry {
         right: Int,
         bottom: Int,
         screenWidthPx: Int,
-        density: Float
+        density: Float,
+        capsuleHeightDp: Float = if (density > 0f) (bottom - top).coerceAtLeast(0) / density else 0f
     ): IslandGeometry {
-        if (density <= 0f || right <= left || bottom <= top) return IslandGeometry(0, 0)
-        val holeCenterDp = ((left + right) / 2f) / density
-        val screenCenterDp = (screenWidthPx / 2f) / density
+        if (
+            density <= 0f ||
+            right <= left ||
+            bottom <= top ||
+            screenWidthPx <= 0 ||
+            capsuleHeightDp < 0f
+        ) {
+            return IslandGeometry(0, 0)
+        }
+
+        val cutoutCenterXDp = (left + right) / 2f / density
+        val screenCenterXDp = screenWidthPx / 2f / density
+        val cutoutCenterYDp = (top + bottom) / 2f / density
+        val capsuleTopDp = cutoutCenterYDp - capsuleHeightDp / 2f
+
         return IslandGeometry(
-            xDp = (holeCenterDp - screenCenterDp).toInt(),
-            yDp = (top / density).toInt()
+            xDp = (cutoutCenterXDp - screenCenterXDp).toInt(),
+            yDp = capsuleTopDp.toInt()
         )
     }
 }
