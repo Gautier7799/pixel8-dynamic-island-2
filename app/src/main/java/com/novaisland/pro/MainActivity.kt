@@ -754,7 +754,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Pixel 8 • Dynamic Island", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    tr("جزيرة واحدة موحّدة تتمركز تلقائياً حول ثقب الكاميرا. يتغير حجمها ومحتواها حسب النشاط دون تبديل أنماط الكبسولة."),
+                    tr("Une seule île, centrée automatiquement sur la caméra du Pixel 8. Sa forme évolue selon l'activité, sans presets de capsule supplémentaires."),
                     fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 5.dp)
