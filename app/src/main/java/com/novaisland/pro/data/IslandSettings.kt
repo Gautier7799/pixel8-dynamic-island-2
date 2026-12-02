@@ -142,7 +142,8 @@ object IslandSettingsStore {
         swipeDownToExpand = prefs.getBoolean(IslandSettings.KEY_SWIPE_DOWN, true),
         collapseSeconds = prefs.getInt(IslandSettings.KEY_COLLAPSE_SECONDS, 6),
         showAppIcon = prefs.getBoolean(IslandSettings.KEY_SHOW_ICON, true),
-        capsuleStyle = prefs.getString(IslandSettings.KEY_CAPSULE_STYLE, CapsuleStyle.AUTO) ?: CapsuleStyle.AUTO,
+        // Keep legacy preferences compatible, but always use the single Pixel cutout-aligned island.
+        capsuleStyle = CapsuleStyle.AUTO,
         glowEnabled = prefs.getBoolean(IslandSettings.KEY_GLOW_ENABLED, true),
         glowIntensity = prefs.getFloat(IslandSettings.KEY_GLOW_INTENSITY, 0.65f),
         discreteMode = prefs.getBoolean(IslandSettings.KEY_DISCRETE, false),
