@@ -34,6 +34,7 @@ data class IslandSettings(
     val enabled: Boolean = true,
     val lockActivity: Boolean = false,
     val systemIndicators: Boolean = false,
+    val idleTapLocks: Boolean = false,
     val hideInLandscape: Boolean = true,
     val silenceNotifications: Boolean = false,
     /** Off by default: blur behind a window that resizes every frame is expensive. */
@@ -67,6 +68,7 @@ data class IslandSettings(
         const val KEY_ENABLED = "island_enabled"
         const val KEY_LOCK_ACTIVITY = "lock_activity"
         const val KEY_SYSTEM_INDICATORS = "system_indicators"
+        const val KEY_IDLE_TAP_LOCKS = "idle_tap_locks"
         const val KEY_HIDE_LANDSCAPE = "hide_landscape"
         const val KEY_SILENCE = "silence_shown"
         const val KEY_BLUR_BEHIND = "blur_behind"
@@ -135,6 +137,7 @@ object IslandSettingsStore {
         enabled = prefs.getBoolean(IslandSettings.KEY_ENABLED, true),
         lockActivity = prefs.getBoolean(IslandSettings.KEY_LOCK_ACTIVITY, false),
         systemIndicators = prefs.getBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, false),
+        idleTapLocks = prefs.getBoolean(IslandSettings.KEY_IDLE_TAP_LOCKS, false),
         hideInLandscape = prefs.getBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, true),
         silenceNotifications = prefs.getBoolean(IslandSettings.KEY_SILENCE, false),
         blurBehind = prefs.getBoolean(IslandSettings.KEY_BLUR_BEHIND, false)
@@ -166,6 +169,7 @@ object IslandSettingsStore {
         putBoolean(IslandSettings.KEY_ENABLED, settings.enabled)
         putBoolean(IslandSettings.KEY_LOCK_ACTIVITY, settings.lockActivity)
         putBoolean(IslandSettings.KEY_SYSTEM_INDICATORS, settings.systemIndicators)
+        putBoolean(IslandSettings.KEY_IDLE_TAP_LOCKS, settings.idleTapLocks)
         putBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, settings.hideInLandscape)
         putBoolean(IslandSettings.KEY_SILENCE, settings.silenceNotifications)
         putBoolean(IslandSettings.KEY_BLUR_BEHIND, settings.blurBehind)

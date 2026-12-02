@@ -987,6 +987,11 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                 "Chargement, réseau et état de l'appareil",
                 settings.systemIndicators
             ) { onSettingsChanged(settings.copy(systemIndicators = it)) }
+            ToggleRow(
+                "Appui sur l'île au repos",
+                "Verrouille l'écran au lieu de déplier l'île",
+                settings.idleTapLocks
+            ) { onSettingsChanged(settings.copy(idleTapLocks = it)) }
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
             ToggleRow(
                 "Mode discret",

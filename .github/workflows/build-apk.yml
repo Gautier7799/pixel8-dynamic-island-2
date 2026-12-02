@@ -2,8 +2,15 @@ name: Build & Publish NOVA ISLAND Pro V3.1 (Material You)
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
+
+# A new push to the same branch replaces the run in flight instead of queueing behind it.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -76,13 +83,39 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      # Lint findings are reported, never allowed to block a build that already compiled.
+      - name: Lint
+        continue-on-error: true
+        run: ./gradlew lintDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaIsland-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload lint report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+
       - name: Upload APK to Actions
         uses: actions/upload-artifact@v4
         with:
           name: NovaIsland-Pro-V3.1-MaterialYou
           path: app/build/outputs/apk/release/app-release.apk
 
+      # Only a merge to main publishes a release; pull requests stop at the artifacts.
       - name: Publish GitHub Release automatically
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

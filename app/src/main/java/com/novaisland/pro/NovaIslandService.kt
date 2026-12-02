@@ -294,7 +294,8 @@ fun NovaIslandContent(
     onReply: () -> Unit = {},
     activityCount: Int = 1,
     suggestions: List<Pair<String, String>> = emptyList(),
-    onOpenPackage: (String) -> Unit = {}
+    onOpenPackage: (String) -> Unit = {},
+    onIdleShortcut: () -> Unit = {}
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -435,7 +436,9 @@ fun NovaIslandContent(
                     indication = null,
                     onClick = {
                         when (mode) {
-                            IslandMode.IDLE, IslandMode.GLOW, IslandMode.EVENT_COMPACT -> onExpand()
+                            IslandMode.IDLE ->
+                                if (settings.idleTapLocks) onIdleShortcut() else onExpand()
+                            IslandMode.GLOW, IslandMode.EVENT_COMPACT -> onExpand()
                             IslandMode.EVENT_EXPANDED -> onOpenApp()
                         }
                     },
@@ -1442,6 +1445,7 @@ class NovaIslandService : AccessibilityService() {
                         }
                         context.startActivity(intent)
                     },
+                    onIdleShortcut = { performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) },
                     onNextActivity = { nextActivity() },
                     onCollapse = {
                         setMode(IslandMode.EVENT_COMPACT)
