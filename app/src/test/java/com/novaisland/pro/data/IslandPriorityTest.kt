@@ -43,13 +43,13 @@ class IslandPriorityTest {
     }
 
     @Test
-    fun sortingKeepsNewestFirstWithinTheSameRank() {
+    fun sortingKeepsTheOrderItWasGivenInsideARank() {
         data class Item(val id: String, val rank: Int)
 
         val queued = listOf(
-            Item("old-msg", IslandPriority.MESSAGE),
+            Item("new-msg", IslandPriority.MESSAGE),
             Item("call", IslandPriority.CALL),
-            Item("new-msg", IslandPriority.MESSAGE)
+            Item("old-msg", IslandPriority.MESSAGE)
         )
         val sorted = IslandPriority.sort(queued) { it.rank }
         assertEquals(listOf("call", "new-msg", "old-msg"), sorted.map { it.id })

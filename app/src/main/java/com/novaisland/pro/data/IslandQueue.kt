@@ -17,6 +17,7 @@ object IslandQueue {
 
     fun merge(current: List<IslandEvent>, incoming: IslandEvent): List<IslandEvent> {
         val kept = current.filterNot { identity(it) == identity(incoming) }
-        return IslandPriority.sort(kept + incoming) { it.priority }.take(MAX)
+        // current is stored newest first, so prepending keeps every rank in time order.
+        return IslandPriority.sort(listOf(incoming) + kept) { it.priority }.take(MAX)
     }
 }
