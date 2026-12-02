@@ -8,8 +8,8 @@ data class IslandGeometry(val widthDp: Int, val heightDp: Int, val xDp: Int, val
  * whose status bar cannot be touched (Pixel 8 and friends).
  */
 object PixelGeometry {
-    /** The pill is the hole plus a hair of black on each side, matching the AUTO capsule size. */
-    const val MARGIN_DP = 4
+    /** Black margin between the punch hole and the edge of the capsule. */
+    const val RING_DP = 12
 
     fun fromCutout(
         left: Int,
@@ -18,7 +18,7 @@ object PixelGeometry {
         bottom: Int,
         screenWidthPx: Int,
         density: Float,
-        marginDp: Int = MARGIN_DP
+        marginDp: Int = RING_DP
     ): IslandGeometry {
         if (density <= 0f || right <= left || bottom <= top) {
             return IslandGeometry(0, 0, 0, 0)
@@ -29,10 +29,11 @@ object PixelGeometry {
         val screenCenterDp = (screenWidthPx / 2f) / density
         return IslandGeometry(
             widthDp = (holeWidthDp + marginDp * 2).toInt(),
-            heightDp = (holeHeightDp + marginDp * 2).toInt(),
+            // The hole sits on the top edge, so the capsule has no room above it: the ring goes
+            // left, right and below, and the top edge of the pill is the top edge of the screen.
+            heightDp = (holeHeightDp + marginDp).toInt(),
             xDp = (holeCenterDp - screenCenterDp).toInt(),
-            // A hole that touches the top edge has no room above it: the pill grows downwards.
-            yDp = ((top / density).toInt() - marginDp).coerceAtLeast(0)
+            yDp = (top / density).toInt()
         )
     }
 }
