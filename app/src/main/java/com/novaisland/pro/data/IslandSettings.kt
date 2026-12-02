@@ -42,7 +42,7 @@ data class IslandSettings(
     val gradient: Boolean = false,
     val outline: Boolean = false,
     val shadow: Boolean = false,
-    val hideStatusBar: Boolean = false,
+    val autoAlign: Boolean = true,
     val hideInLandscape: Boolean = true,
     val silenceNotifications: Boolean = false,
     /** Off by default: blur behind a window that resizes every frame is expensive. */
@@ -84,7 +84,7 @@ data class IslandSettings(
         const val KEY_GRADIENT = "capsule_gradient"
         const val KEY_OUTLINE = "capsule_outline"
         const val KEY_SHADOW = "capsule_shadow"
-        const val KEY_HIDE_STATUS_BAR = "hide_status_bar"
+        const val KEY_AUTO_ALIGN = "auto_align"
         const val KEY_HIDE_LANDSCAPE = "hide_landscape"
         const val KEY_SILENCE = "silence_shown"
         const val KEY_BLUR_BEHIND = "blur_behind"
@@ -161,7 +161,7 @@ object IslandSettingsStore {
         gradient = prefs.getBoolean(IslandSettings.KEY_GRADIENT, false),
         outline = prefs.getBoolean(IslandSettings.KEY_OUTLINE, false),
         shadow = prefs.getBoolean(IslandSettings.KEY_SHADOW, false),
-        hideStatusBar = prefs.getBoolean(IslandSettings.KEY_HIDE_STATUS_BAR, false),
+        autoAlign = prefs.getBoolean(IslandSettings.KEY_AUTO_ALIGN, true),
         hideInLandscape = prefs.getBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, true),
         silenceNotifications = prefs.getBoolean(IslandSettings.KEY_SILENCE, false),
         blurBehind = prefs.getBoolean(IslandSettings.KEY_BLUR_BEHIND, false)
@@ -201,7 +201,7 @@ object IslandSettingsStore {
         putBoolean(IslandSettings.KEY_GRADIENT, settings.gradient)
         putBoolean(IslandSettings.KEY_OUTLINE, settings.outline)
         putBoolean(IslandSettings.KEY_SHADOW, settings.shadow)
-        putBoolean(IslandSettings.KEY_HIDE_STATUS_BAR, settings.hideStatusBar)
+        putBoolean(IslandSettings.KEY_AUTO_ALIGN, settings.autoAlign)
         putBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, settings.hideInLandscape)
         putBoolean(IslandSettings.KEY_SILENCE, settings.silenceNotifications)
         putBoolean(IslandSettings.KEY_BLUR_BEHIND, settings.blurBehind)
