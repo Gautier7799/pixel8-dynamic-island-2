@@ -488,6 +488,21 @@ fun NovaIslandContent(
                                 dragX <= -48f -> onSwipeLeft()
                                 dragX >= 48f -> onSwipeRight()
                                 expand.value > 0.45f -> onExpand()
+                                else -> {
+                                    // A partial drag must always settle back to the current state.
+                                    // Otherwise the island can remain stranded between capsule and card.
+                                    val target = if (expanded) 1f else 0f
+                                    scope.launch {
+                                        if (animationsEnabled) {
+                                            expand.animateTo(
+                                                target,
+                                                spring(dampingRatio = 0.82f, stiffness = 420f)
+                                            )
+                                        } else {
+                                            expand.snapTo(target)
+                                        }
+                                    }
+                                }
                             }
                             dragY = 0f
                             dragX = 0f
