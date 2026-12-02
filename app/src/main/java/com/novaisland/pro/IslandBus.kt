@@ -17,6 +17,7 @@ object IslandBus {
     private val eventListeners = CopyOnWriteArrayList<(IslandEvent) -> Unit>()
     private val clearListeners = CopyOnWriteArrayList<() -> Unit>()
     private val cancelListeners = CopyOnWriteArrayList<(String) -> Unit>()
+    private val dismissedListeners = CopyOnWriteArrayList<(String) -> Unit>()
 
     /** True while the overlay service is attached, i.e. while posted events can be shown. */
     val isConnected: Boolean
@@ -51,6 +52,17 @@ object IslandBus {
     }
 
     fun cancel(key: String) = onMain { cancelListeners.forEach { runCatching { it(key) } } }
+
+    fun onDismissed(listener: (String) -> Unit) {
+        dismissedListeners.addIfAbsent(listener)
+    }
+
+    fun offDismissed(listener: (String) -> Unit) {
+        dismissedListeners.remove(listener)
+    }
+
+    /** The system notification disappeared, so its slot in the capsule must go too. */
+    fun dismissed(key: String) = onMain { dismissedListeners.forEach { runCatching { it(key) } } }
 
     private fun onMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else mainHandler.post(block)

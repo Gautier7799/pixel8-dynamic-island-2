@@ -1,6 +1,7 @@
 package com.novaisland.pro
 
 import android.app.Notification
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.service.notification.NotificationListenerService
@@ -10,6 +11,7 @@ import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.LoggedNotification
 import com.novaisland.pro.data.MediaSessionBridge
+import com.novaisland.pro.data.NotificationClassifier
 import com.novaisland.pro.data.NotificationLog
 
 /**
@@ -52,8 +54,34 @@ class NovaNotificationListener : NotificationListenerService() {
         val isCall = notification.category == Notification.CATEGORY_CALL
         val isNav = notification.category == Notification.CATEGORY_NAVIGATION
 
+        // A download reports itself as ongoing with a progress bar; it is exactly what the user
+        // wants to watch, so ongoing only disqualifies notifications without progress.
+        val progress = NotificationClassifier.progressPercent(
+            progress = extras.getInt(Notification.EXTRA_PROGRESS, -1),
+            max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0),
+            indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
+        )
+        val silent = NotificationClassifier.isSilent(
+            importance = importanceOf(sbn.key),
+            isAmbient = extras.getBoolean(Notification.EXTRA_IS_AMBIENT, false),
+            priority = notification.priority
+        )
+
         if (!isMedia && !isCall && !isNav) {
-            if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing) return
+            if (silent) return
+            if (progress == null &&
+                ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0 || sbn.isOngoing)
+            ) return
+        }
+
+        // Clock and timer apps post a count-down chronometer whose base is an elapsedRealtime stamp.
+        val timerEnd = if (extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false) &&
+            extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+        ) {
+            val base = extras.getLong(Notification.EXTRA_CHRONOMETER_BASE, 0L)
+            if (base > 0L) System.currentTimeMillis() + (base - SystemClock.elapsedRealtime()) else null
+        } else {
+            null
         }
 
         val appLabel = runCatching {
@@ -114,6 +142,8 @@ class NovaNotificationListener : NotificationListenerService() {
                 pendingIntent = notification.contentIntent,
                 appLabel = appLabel,
                 appIcon = appIcon(sbn.packageName),
+                progress = progress,
+                timerEnd = timerEnd,
                 actions = actions.map { IslandAction(it.first, it.second) },
                 isCall = isCall,
                 callStart = if (isCall) System.currentTimeMillis() else null,
@@ -129,6 +159,14 @@ class NovaNotificationListener : NotificationListenerService() {
         if (prefs.getBoolean(IslandSettings.KEY_SILENCE, false) && !isMedia && !isCall) {
             runCatching { cancelNotification(sbn.key) }
         }
+    }
+
+    private fun importanceOf(key: String): Int? =
+        runCatching { currentRanking.getRanking(key).importance }.getOrNull()
+
+    /** A notification leaving the shade must leave the capsule too. */
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        IslandBus.dismissed(sbn.key)
     }
 
     /** Brand colour of the posting app, used for the island accents. */
