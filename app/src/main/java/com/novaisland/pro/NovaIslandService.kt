@@ -628,7 +628,14 @@ fun NovaIslandContent(
         }
 
         // Second activity, the detached minimal dot iOS shows next to the island.
-        if (secondary != null && settings.showSecondActivity && !expanded) {
+        if (
+            secondary != null &&
+            settings.showSecondActivity &&
+            !expanded &&
+            // Do not render a duplicate detached bubble for another notification from the same app/type.
+            (secondary.packageName != event.packageName || secondary.type != event.type) &&
+            secondary.notificationKey != event.notificationKey
+        ) {
             Box(
                 modifier = Modifier
                     .size(compactHeight)
