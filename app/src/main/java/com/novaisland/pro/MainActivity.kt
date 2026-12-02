@@ -104,6 +104,7 @@ import androidx.core.view.WindowCompat
 import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
+import com.novaisland.pro.ui.ProDynamicIslandLogo
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.EventStyles
 import com.novaisland.pro.data.IslandWidget
@@ -842,6 +843,13 @@ fun SettingsScreen(
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
+        ProDynamicIslandLogo(
+            modifier = Modifier
+                .padding(top = 18.dp)
+                .size(92.dp)
+                .align(Alignment.CenterHorizontally)
+        )
+        Spacer(Modifier.height(14.dp))
         Text(tr("Réglages"), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
         Text(tr("Tout est stocké sur votre appareil"),
             fontSize = 12.5.sp,

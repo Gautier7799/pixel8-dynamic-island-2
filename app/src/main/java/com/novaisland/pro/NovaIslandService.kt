@@ -195,6 +195,9 @@ data class IslandEvent(
 data class IslandAction(val title: String, val intent: PendingIntent)
 
 private const val KEY_QUEUE_SNAPSHOT = "island_queue_snapshot"
+private const val KEYLINE_ALPHA = 0.28f
+private const val BUBBLE_SCALE = 1.45f
+private const val SECOND_ACTIVITY_DP = 36
 
 private val ClockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
@@ -328,6 +331,16 @@ fun NovaIslandContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxWidth = configuration.screenWidthDp.dp - 24.dp
 
+    val localContext = LocalContext.current
+    // The bar is sized against the real status bar, so it never covers the clock or the LTE icons.
+    val statusBarDp = remember(localContext) {
+        val id = localContext.resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) {
+            (localContext.resources.getDimensionPixelSize(id) / localContext.resources.displayMetrics.density).toInt()
+        } else {
+            CapsuleSpecMapper.DEFAULT_STATUS_BAR_DP
+        }
+    }
     // Every dimension comes from CapsuleSpecMapper: presets, bar, card and the rule that a bar too
     // narrow to split around the hole falls back to the minimal presentation.
     val capsuleMetrics = remember(
@@ -335,14 +348,16 @@ fun NovaIslandContent(
         settings.widthDp,
         settings.heightDp,
         cutoutDp,
-        configuration.screenWidthDp
+        configuration.screenWidthDp,
+        statusBarDp
     ) {
         CapsuleSpecMapper.metrics(
             style = settings.capsuleStyle,
             cutoutDp = cutoutDp,
             customWidthDp = settings.widthDp,
             customHeightDp = settings.heightDp,
-            screenWidthDp = configuration.screenWidthDp
+            screenWidthDp = configuration.screenWidthDp,
+            statusBarHeightDp = statusBarDp
         )
     }
     val idleSpec = CapsuleSpecMapper.spec(CapsuleMoment.IDLE, capsuleMetrics)
@@ -350,9 +365,14 @@ fun NovaIslandContent(
     val expandedSpec = CapsuleSpecMapper.spec(CapsuleMoment.EXPANDED, capsuleMetrics)
     val minimalOnly = compactSpec.minimalOnly
 
+    val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
+    val secondActivityShown = secondary != null && settings.showSecondActivity && !expanded
+
     val tinyWidth = idleSpec.widthDp.dp.coerceAtMost(maxWidth)
     val tinyHeight = idleSpec.heightDp.dp
-    val barWidth = compactSpec.widthDp.dp
+    // The detached dot sits inside the same clock-to-LTE span as the bar, so the two never push the
+    // bar over the status bar icons.
+    val barWidth = (compactSpec.widthDp - if (secondActivityShown) SECOND_ACTIVITY_DP else 0).dp
     val barHeight = compactSpec.heightDp.dp
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
@@ -365,10 +385,8 @@ fun NovaIslandContent(
     val expandedWidth = expandedSpec.widthDp.dp
     val expandedHeight = expandedSpec.heightDp.dp
 
-    val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
     // Respect the system "remove animations" accessibility setting.
-    val localContext = LocalContext.current
     val animationsEnabled = remember(localContext) {
         android.provider.Settings.Global.getFloat(
             localContext.contentResolver,
@@ -403,7 +421,8 @@ fun NovaIslandContent(
         spring(dampingRatio = 0.62f, stiffness = 200f),
         label = "baseHeight"
     )
-    val barRadius = minOf(baseHeight / 2, settings.cornerDp.dp)
+    // A capsule, never a rounded rectangle: the radius follows the height.
+    val barRadius = baseHeight / 2
     val animatedWidth = baseWidth + (expandedWidth - baseWidth) * expand.value
     val animatedHeight = baseHeight + (expandedHeight - baseHeight) * expand.value
     val cornerRadius = barRadius + (Metrics.cardRadius - barRadius) * expand.value
@@ -493,6 +512,9 @@ fun NovaIslandContent(
                     color = when {
                         glow.value > 0.02f -> event.color.copy(alpha = glow.value * settings.glowIntensity)
                         settings.outline -> event.color.copy(alpha = 0.7f)
+                        // Keyline tint: a call, a timer and a download are told apart by the outline
+                        // before any word is read.
+                        mode != IslandMode.IDLE -> event.color.copy(alpha = KEYLINE_ALPHA)
                         else -> Color.White.copy(alpha = 0.06f)
                     },
                     shape = RoundedCornerShape(cornerRadius)
@@ -565,22 +587,34 @@ fun NovaIslandContent(
 
         }
 
-        // Second activity, the detached minimal dot iOS shows next to the island.
-        if (secondary != null && settings.showSecondActivity && !expanded) {
-            Box(
-                modifier = Modifier
-                    .size(compactHeight)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                    .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onNextActivity
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                IslandAppIcon(secondary, size = compactHeight - 12.dp, radius = 12.dp)
+        // Second activity, the detached minimal dot iOS shows next to the island. It scales down
+        // from the pill's size, so the eye reads it as leaving the island rather than popping in.
+        val bubbleEvent = secondary?.takeIf { secondActivityShown }
+        AnimatedVisibility(
+            visible = bubbleEvent != null,
+            enter = fadeIn(animationSpec = tween(if (animationsEnabled) 140 else 0)) +
+                scaleIn(
+                    initialScale = if (animationsEnabled) BUBBLE_SCALE else 1f,
+                    animationSpec = spring(dampingRatio = 0.38f, stiffness = 300f)
+                ),
+            exit = fadeOut(animationSpec = tween(if (animationsEnabled) 120 else 0))
+        ) {
+            if (bubbleEvent != null) {
+                Box(
+                    modifier = Modifier
+                        .size(compactHeight)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onNextActivity
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IslandAppIcon(bubbleEvent, size = compactHeight - 12.dp, radius = 12.dp)
+                }
             }
         }
     }
@@ -611,6 +645,9 @@ private fun CapsuleBody(
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
 ) {
+    val idleMargins = CapsuleSpecMapper.margins(CapsuleMoment.IDLE).horizontalDp
+    val compactMargins = CapsuleSpecMapper.margins(CapsuleMoment.COMPACT).horizontalDp
+    val cardMargins = CapsuleSpecMapper.margins(CapsuleMoment.EXPANDED).horizontalDp
     val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
         IslandWidgets.enabled(settings)
     } else {
@@ -656,12 +693,12 @@ private fun CapsuleBody(
                     // Widgets sit on both sides of the camera hole, which stays free in the middle.
                     val half = (idleWidgets.size + 1) / 2
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = idleMargins.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (privacy.camera) WidgetBadge("📷")
@@ -671,7 +708,7 @@ private fun CapsuleBody(
                         Spacer(Modifier.width(cutoutWidth))
                         Row(
                             modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             idleWidgets.drop(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
@@ -688,7 +725,7 @@ private fun CapsuleBody(
                 contentAlignment = Alignment.Center
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = compactMargins.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Two halves that never meet: the camera hole keeps the middle of the bar.
@@ -762,7 +799,7 @@ private fun CapsuleBody(
 
             // Expanded card
             Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
-                Column(modifier = Modifier.fillMaxSize().padding(Metrics.l)) {
+                Column(modifier = Modifier.fillMaxSize().padding(cardMargins.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IslandAppIcon(event, size = Metrics.iconLarge, radius = 10.dp)
                         Spacer(Modifier.width(12.dp))
@@ -1504,13 +1541,22 @@ class NovaIslandService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val rect = readCutoutRect()
         if (settings.autoAlign && rect != null) {
+            val metrics = CapsuleSpecMapper.metrics(
+                style = settings.capsuleStyle,
+                cutoutDp = cutoutDpState.value,
+                customWidthDp = settings.widthDp,
+                customHeightDp = settings.heightDp,
+                screenWidthDp = (resources.displayMetrics.widthPixels / density).toInt(),
+                statusBarHeightDp = readStatusBarHeightDp()
+            )
             val geometry = PixelGeometry.fromCutout(
                 left = rect.left,
                 top = rect.top,
                 right = rect.right,
                 bottom = rect.bottom,
                 screenWidthPx = resources.displayMetrics.widthPixels,
-                density = density
+                density = density,
+                capsuleHeightDp = metrics.idleHeightDp
             )
             params.x = (geometry.xDp * density).toInt()
             params.y = (geometry.yDp * density).toInt()
@@ -1552,6 +1598,13 @@ class NovaIslandService : AccessibilityService() {
         }
         cutout?.boundingRects?.firstOrNull()
     }.getOrNull()
+
+    private fun readStatusBarHeightDp(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id <= 0) return CapsuleSpecMapper.DEFAULT_STATUS_BAR_DP
+        val px = resources.getDimensionPixelSize(id)
+        return if (px > 0) (px / resources.displayMetrics.density).toInt() else CapsuleSpecMapper.DEFAULT_STATUS_BAR_DP
+    }
 
     private fun readCutoutWidthDp(): Int {
         val rect = readCutoutRect() ?: return 0
