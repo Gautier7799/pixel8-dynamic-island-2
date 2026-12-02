@@ -421,7 +421,8 @@ fun NovaIslandContent(
         spring(dampingRatio = 0.62f, stiffness = 200f),
         label = "baseHeight"
     )
-    val barRadius = minOf(baseHeight / 2, settings.cornerDp.dp)
+    // A capsule, never a rounded rectangle: the radius follows the height.
+    val barRadius = baseHeight / 2
     val animatedWidth = baseWidth + (expandedWidth - baseWidth) * expand.value
     val animatedHeight = baseHeight + (expandedHeight - baseHeight) * expand.value
     val cornerRadius = barRadius + (Metrics.cardRadius - barRadius) * expand.value
@@ -697,7 +698,7 @@ private fun CapsuleBody(
                     ) {
                         Row(
                             modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (privacy.camera) WidgetBadge("📷")
@@ -707,7 +708,7 @@ private fun CapsuleBody(
                         Spacer(Modifier.width(cutoutWidth))
                         Row(
                             modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             idleWidgets.drop(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
@@ -1540,13 +1541,22 @@ class NovaIslandService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val rect = readCutoutRect()
         if (settings.autoAlign && rect != null) {
+            val metrics = CapsuleSpecMapper.metrics(
+                style = settings.capsuleStyle,
+                cutoutDp = cutoutDpState.value,
+                customWidthDp = settings.widthDp,
+                customHeightDp = settings.heightDp,
+                screenWidthDp = (resources.displayMetrics.widthPixels / density).toInt(),
+                statusBarHeightDp = readStatusBarHeightDp()
+            )
             val geometry = PixelGeometry.fromCutout(
                 left = rect.left,
                 top = rect.top,
                 right = rect.right,
                 bottom = rect.bottom,
                 screenWidthPx = resources.displayMetrics.widthPixels,
-                density = density
+                density = density,
+                capsuleHeightDp = metrics.idleHeightDp
             )
             params.x = (geometry.xDp * density).toInt()
             params.y = (geometry.yDp * density).toInt()
@@ -1588,6 +1598,13 @@ class NovaIslandService : AccessibilityService() {
         }
         cutout?.boundingRects?.firstOrNull()
     }.getOrNull()
+
+    private fun readStatusBarHeightDp(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id <= 0) return CapsuleSpecMapper.DEFAULT_STATUS_BAR_DP
+        val px = resources.getDimensionPixelSize(id)
+        return if (px > 0) (px / resources.displayMetrics.density).toInt() else CapsuleSpecMapper.DEFAULT_STATUS_BAR_DP
+    }
 
     private fun readCutoutWidthDp(): Int {
         val rect = readCutoutRect() ?: return 0
