@@ -1,3 +1,74 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#00E676" android:pathData="M34,44h40v20h-40zM44,44a10,10 0 0,1 20,0a10,10 0 0,1 -20,0z"/>
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- The capsule: 72 dp wide, 28 dp tall, a true pill. -->
+    <path android:pathData="M18,54a14,14 0 0,1 14,-14h44a14,14 0 0,1 14,14a14,14 0 0,1 -14,14h-44a14,14 0 0,1 -14,-14z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="68"
+                android:startX="54"
+                android:startY="40"
+                android:type="linear">
+                <item android:color="#FF16181D" android:offset="0" />
+                <item android:color="#FF050507" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Glass highlight along the top edge. -->
+    <path android:pathData="M18,54a14,14 0 0,1 14,-14h44a14,14 0 0,1 14,14a14,14 0 0,1 -14,14h-44a14,14 0 0,1 -14,-14z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endY="54"
+                android:startY="40"
+                android:type="linear">
+                <item android:color="#40FFFFFF" android:offset="0" />
+                <item android:color="#00FFFFFF" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Camera sensor and lens. -->
+    <path
+        android:fillColor="#1C1F26"
+        android:pathData="M24,54a5,5 0 0,1 5,-5a5,5 0 0,1 5,5a5,5 0 0,1 -5,5a5,5 0 0,1 -5,-5z" />
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M26.4,55a2.6,2.6 0 0,1 2.6,-2.6a2.6,2.6 0 0,1 2.6,2.6a2.6,2.6 0 0,1 -2.6,2.6a2.6,2.6 0 0,1 -2.6,-2.6z" />
+    <path
+        android:fillColor="#9938BDF8"
+        android:pathData="M27.5,54.2a1.1,1.1 0 0,1 1.1,-1.1a1.1,1.1 0 0,1 1.1,1.1a1.1,1.1 0 0,1 -1.1,1.1a1.1,1.1 0 0,1 -1.1,-1.1z" />
+
+    <!-- Waveform. -->
+    <path
+        android:pathData="M39,54L42,53L45,55L48,50L51,58L54,48L57,60L60,49L63,57L66,51L69,55L72,53L76,54"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="76"
+                android:startX="39"
+                android:type="linear">
+                <item android:color="#FF22D3EE" android:offset="0" />
+                <item android:color="#FF60A5FA" android:offset="0.35" />
+                <item android:color="#FFA855F7" android:offset="0.7" />
+                <item android:color="#FFF43F5E" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Privacy dot and its halo. -->
+    <path
+        android:fillColor="#404ADE80"
+        android:pathData="M77,54a6,6 0 0,1 6,-6a6,6 0 0,1 6,6a6,6 0 0,1 -6,6a6,6 0 0,1 -6,-6z" />
+    <path
+        android:fillColor="#FF4ADE80"
+        android:pathData="M80.6,54a2.4,2.4 0 0,1 2.4,-2.4a2.4,2.4 0 0,1 2.4,2.4a2.4,2.4 0 0,1 -2.4,2.4a2.4,2.4 0 0,1 -2.4,-2.4z" />
 </vector>
