@@ -5,6 +5,27 @@ import org.junit.Test
 
 class PixelGeometryTest {
 
+    @Test
+    fun expandedContentKeepsTwentyFourDpOnEachSide() {
+        assertEquals(363, PixelGeometry.maxContentWidthDp(411))
+    }
+
+    @Test
+    fun safeContentWidthNeverBecomesNegative() {
+        assertEquals(0, PixelGeometry.maxContentWidthDp(40))
+    }
+
+    @Test
+    fun invalidScreenWidthProducesZeroSafeWidth() {
+        assertEquals(0, PixelGeometry.maxContentWidthDp(0))
+        assertEquals(0, PixelGeometry.maxContentWidthDp(-1))
+    }
+
+    @Test
+    fun zeroInsetPreservesTheFullScreenWidth() {
+        assertEquals(411, PixelGeometry.maxContentWidthDp(411, 0))
+    }
+
     private val density = 2.625f // Pixel 8, 1080 x 2400
 
     @Test
