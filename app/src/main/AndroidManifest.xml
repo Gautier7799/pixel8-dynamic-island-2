@@ -1,42 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.dynamicisland.pixel8">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
-    <!-- الصلاحيات الضرورية للرسم فوق الشاشة والتقاط الإشعارات -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-
-    <application
-        android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="Pixel 8 Dynamic Island"
-        android:theme="@style/Theme.Material3.Dark.NoActionBar">
-
-        <!-- الشاشة الرئيسية للتحكم والضبط -->
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
+    <application android:label="@string/app_name" android:supportsRtl="true" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/Theme.NovaIslandPro">
+        <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <!-- خدمة الجزيرة العائمة المتوافقة مع كاميرا Pixel 8 -->
-        <service
-            android:name=".services.Pixel8IslandOverlayService"
-            android:enabled="true"
+        
+        <service android:name=".NovaIslandService" android:exported="true" android:label="NOVA ISLAND Pro" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config" />
+        </service>
+        
+        <activity
+            android:name=".ReplyActivity"
             android:exported="false"
-            android:foregroundServiceType="specialUse" />
+            android:theme="@style/Theme.NovaIslandPro.Dialog"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop" />
 
-        <!-- خدمة الاستماع للإشعارات الواردة -->
         <service
-            android:name=".services.Pixel8NotificationListener"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
-            android:exported="true">
+            android:name=".IslandTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="NOVA Island"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service android:name=".NovaNotificationListener" android:label="Nova Island Notifications" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
