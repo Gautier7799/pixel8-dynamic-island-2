@@ -31,7 +31,8 @@ object PixelGeometry {
             widthDp = (holeWidthDp + marginDp * 2).toInt(),
             heightDp = (holeHeightDp + marginDp * 2).toInt(),
             xDp = (holeCenterDp - screenCenterDp).toInt(),
-            yDp = (top / density).toInt() - marginDp
+            // A hole that touches the top edge has no room above it: the pill grows downwards.
+            yDp = ((top / density).toInt() - marginDp).coerceAtLeast(0)
         )
     }
 }

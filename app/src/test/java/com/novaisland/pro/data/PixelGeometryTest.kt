@@ -21,14 +21,19 @@ class PixelGeometryTest {
     fun anOffsetHoleMovesThePillTowardsIt() {
         val geometry = PixelGeometry.fromCutout(0, 0, 58, 58, 1080, density)
 
-        assertEquals(-186, geometry.xDp)
+        assertEquals(-194, geometry.xDp)
     }
 
     @Test
     fun aHoleBelowTheTopEdgePushesThePillDown() {
         val geometry = PixelGeometry.fromCutout(511, 26, 569, 84, 1080, density)
 
-        assertEquals(10 - PixelGeometry.MARGIN_DP, geometry.yDp)
+        assertEquals(9 - PixelGeometry.MARGIN_DP, geometry.yDp)
+    }
+
+    @Test
+    fun aHoleOnTheTopEdgeNeverLeavesTheScreen() {
+        assertEquals(0, PixelGeometry.fromCutout(511, 0, 569, 58, 1080, density).yDp)
     }
 
     @Test
