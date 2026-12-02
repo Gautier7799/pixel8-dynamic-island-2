@@ -79,6 +79,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -110,6 +112,7 @@ import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandPriority
 import com.novaisland.pro.data.IslandQueue
 import com.novaisland.pro.data.EventDurations
+import com.novaisland.pro.data.CapsulePaint
 import com.novaisland.pro.data.IslandSettingsStore
 import com.novaisland.pro.data.IslandWidget
 import com.novaisland.pro.data.IslandWidgets
@@ -430,14 +433,40 @@ fun NovaIslandContent(
             modifier = Modifier
                 .size(animatedWidth, animatedHeight)
                 .alpha(visible)
-                .clip(RoundedCornerShape(cornerRadius))
-                .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
-                .border(
-                    width = if (glow.value > 0.02f) 1.5.dp else 0.5.dp,
-                    color = if (glow.value > 0.02f) {
-                        event.color.copy(alpha = glow.value * settings.glowIntensity)
+                .then(
+                    if (settings.shadow) {
+                        Modifier.shadow(
+                            CapsulePaint.shadowElevationDp(true).dp,
+                            RoundedCornerShape(cornerRadius)
+                        )
                     } else {
-                        Color.White.copy(alpha = 0.06f)
+                        Modifier
+                    }
+                )
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = if (settings.gradient) {
+                            listOf(
+                                Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)),
+                                event.color.copy(
+                                    alpha = CapsulePaint.gradientEndAlpha(
+                                        settings.opacity.coerceIn(0.35f, 1f)
+                                    )
+                                )
+                            )
+                        } else {
+                            val base = Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f))
+                            listOf(base, base)
+                        }
+                    )
+                )
+                .border(
+                    width = CapsulePaint.outlineWidthDp(settings.outline).dp,
+                    color = when {
+                        glow.value > 0.02f -> event.color.copy(alpha = glow.value * settings.glowIntensity)
+                        settings.outline -> event.color.copy(alpha = 0.7f)
+                        else -> Color.White.copy(alpha = 0.06f)
                     },
                     shape = RoundedCornerShape(cornerRadius)
                 )

@@ -942,6 +942,21 @@ fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSetting
                 "Flou d'arrière-plan, seulement quand la carte est dépliée",
                 settings.blurBehind
             ) { onSettingsChanged(settings.copy(blurBehind = it)) }
+            ToggleRow(
+                "Dégradé",
+                "La couleur de l'activité teinte le bas de l'île",
+                settings.gradient
+            ) { onSettingsChanged(settings.copy(gradient = it)) }
+            ToggleRow(
+                "Contour",
+                "Un liseré aux couleurs de l'activité",
+                settings.outline
+            ) { onSettingsChanged(settings.copy(outline = it)) }
+            ToggleRow(
+                "Ombre",
+                "Une ombre portée sous l'île",
+                settings.shadow
+            ) { onSettingsChanged(settings.copy(shadow = it)) }
         }
     }
 }
