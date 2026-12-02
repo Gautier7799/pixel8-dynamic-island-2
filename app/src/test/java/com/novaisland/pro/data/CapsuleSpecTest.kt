@@ -11,10 +11,13 @@ class CapsuleSpecTest {
 
     @Test
     fun theBarSpansFromTheLteIconToTheClock() {
-        assertEquals(412 - 2 * CapsuleSpecMapper.STATUS_ICON_RESERVE_DP, pixel8.barWidthDp)
-        assertEquals(332, pixel8.barWidthDp)
+        assertEquals(
+            412 - CapsuleSpecMapper.CLOCK_RESERVE_DP - CapsuleSpecMapper.LTE_RESERVE_DP,
+            pixel8.barWidthDp
+        )
+        assertEquals(324, pixel8.barWidthDp)
         assertEquals(30, pixel8.barHeightDp)
-        assertEquals(155, pixel8.besideHoleDp)
+        assertEquals(151, pixel8.besideHoleDp)
         assertTrue(pixel8.compactFits)
     }
 
@@ -34,7 +37,10 @@ class CapsuleSpecTest {
         val narrow = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 320)
 
         assertEquals(240, narrow.barWidthDp)
-        assertTrue(narrow.barWidthDp <= 320 - 2 * CapsuleSpecMapper.STATUS_ICON_RESERVE_DP + 1)
+        assertTrue(
+            narrow.barWidthDp <=
+                320 - CapsuleSpecMapper.CLOCK_RESERVE_DP - CapsuleSpecMapper.LTE_RESERVE_DP + 1
+        )
     }
 
     @Test

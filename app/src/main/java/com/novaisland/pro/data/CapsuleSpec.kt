@@ -46,8 +46,9 @@ data class CapsuleSpec(
  */
 object CapsuleSpecMapper {
     const val MIN_BESIDE_HOLE_DP = 64
-    /** Space kept on each side for the clock and for the LTE/battery icons. */
-    const val STATUS_ICON_RESERVE_DP = 40
+    /** Space kept for the clock on the left and for the LTE/battery icons on the right. */
+    const val CLOCK_RESERVE_DP = 48
+    const val LTE_RESERVE_DP = 40
     /** The resting capsule is a bar, not a disc: never narrower than three times its height. */
     const val IDLE_MIN_WIDTH_DP = 90
     const val DEFAULT_STATUS_BAR_DP = 30
@@ -161,7 +162,7 @@ object CapsuleSpecMapper {
      * so a notification can always be split around the camera.
      */
     fun barWidth(style: String, customDp: Int, screenWidthDp: Int, cutoutDp: Int): Int {
-        val betweenIcons = screenWidthDp - 2 * STATUS_ICON_RESERVE_DP
+        val betweenIcons = screenWidthDp - CLOCK_RESERVE_DP - LTE_RESERVE_DP
         val wanted = when (style) {
             CapsuleStyle.LARGE -> 200
             CapsuleStyle.CUSTOM -> customDp.coerceIn(120, 340)
