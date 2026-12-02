@@ -1601,6 +1601,7 @@ class NovaIslandService : AccessibilityService() {
         systemEventMonitor = SystemEventMonitor(
             context = this,
             enabled = { settingsState.value.systemIndicators },
+            styles = { settingsState.value.eventStyles },
             emit = { showEvent(it) }
         ).also { it.start() }
         handler.removeCallbacks(widgetTicker)

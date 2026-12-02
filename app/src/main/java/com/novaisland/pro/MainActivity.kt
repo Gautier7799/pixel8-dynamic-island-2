@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,6 +105,7 @@ import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.EventStyles
 import com.novaisland.pro.data.IslandWidget
 import com.novaisland.pro.data.EventDurations
 import com.novaisland.pro.data.SystemEvent
@@ -944,6 +946,60 @@ fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSetting
     }
 }
 
+private val styleIcons = listOf("⚡", "🔋", "🎧", "🔗", "🔒", "🔔", "📶", "💡")
+private val styleColors = listOf(
+    "#34C759", "#0A84FF", "#FF9F0A", "#FF453A", "#5E5CE6", "#FFD60A", "#64D2FF", "#8E8E93"
+)
+
+/** Icon and colour for one system event, saved as `ICON|#COLOR`. */
+@Composable
+private fun EventStyleRow(
+    event: SystemEvent,
+    styles: Map<String, String>,
+    onChange: (Map<String, String>) -> Unit
+) {
+    val icon = EventStyles.icon(styles, event.name, event.icon)
+    val color = EventStyles.color(styles, event.name, event.color)
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 15.sp)
+            Spacer(Modifier.width(8.dp))
+            Text(event.label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+            styleIcons.forEach { choice ->
+                Text(
+                    choice,
+                    fontSize = 15.sp,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            if (choice == icon) Color.White.copy(alpha = 0.18f) else Color.Transparent
+                        )
+                        .clickable { onChange(styles + (event.name to "$choice|$color")) }
+                        .padding(5.dp)
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+            styleColors.forEach { swatch ->
+                Box(
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color(android.graphics.Color.parseColor(swatch)))
+                        .border(
+                            width = if (swatch == color) 2.dp else 0.dp,
+                            color = Color.White,
+                            shape = CircleShape
+                        )
+                        .clickable { onChange(styles + (event.name to "$icon|$swatch")) }
+                )
+            }
+        }
+    }
+}
+
 private val durationRows = listOf(
     "MSG" to "Message",
     "MUSIC" to "Musique",
@@ -1087,6 +1143,19 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
                     onSettingsChanged(
                         settings.copy(durations = settings.durations + (key to it.toInt()))
                     )
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            Text(tr("Style des événements système"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                tr("Icône et couleur de chaque événement, appliquées dans l'île et dans le labo"),
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            SystemEvent.values().forEach { event ->
+                EventStyleRow(event, settings.eventStyles) {
+                    onSettingsChanged(settings.copy(eventStyles = it))
                 }
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))

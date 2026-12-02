@@ -20,12 +20,12 @@ enum class SystemEvent(
     USB_DISCONNECTED("USB retiré", "⏏️", "#8E8E93"),
     DEVICE_UNLOCKED("Appareil déverrouillé", "🔓", "#34C759");
 
-    fun toEvent(text: String = ""): IslandEvent = IslandEvent(
+    fun toEvent(text: String = "", styles: Map<String, String> = emptyMap()): IslandEvent = IslandEvent(
         type = "SYSTEM",
         title = label,
         text = text,
-        icon = icon,
-        colorStr = color,
+        icon = EventStyles.icon(styles, name, icon),
+        colorStr = EventStyles.color(styles, name, color),
         appLabel = "Système"
     )
 }
