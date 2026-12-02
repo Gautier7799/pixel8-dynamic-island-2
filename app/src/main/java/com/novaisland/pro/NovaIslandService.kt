@@ -197,7 +197,8 @@ data class IslandAction(val title: String, val intent: PendingIntent)
 private const val KEY_QUEUE_SNAPSHOT = "island_queue_snapshot"
 private const val KEYLINE_ALPHA = 0.28f
 private const val BUBBLE_SCALE = 1.45f
-private const val SECOND_ACTIVITY_DP = 36
+// Dot (30 dp) plus the gap and the slack that keeps it clear of the clock.
+private const val SECOND_ACTIVITY_DP = 44
 
 private val ClockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
@@ -475,6 +476,36 @@ fun NovaIslandContent(
     val staleAlpha by animateFloatAsState(if (stale) 0.55f else 1f, tween(400), label = "stale")
 
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Second activity, the detached minimal dot iOS shows next to the island. It scales down
+        // from the pill's size, so the eye reads it as leaving the island rather than popping in.
+        val bubbleEvent = secondary?.takeIf { secondActivityShown }
+        AnimatedVisibility(
+            visible = bubbleEvent != null,
+            enter = fadeIn(animationSpec = tween(if (animationsEnabled) 140 else 0)) +
+                scaleIn(
+                    initialScale = if (animationsEnabled) BUBBLE_SCALE else 1f,
+                    animationSpec = spring(dampingRatio = 0.38f, stiffness = 300f)
+                ),
+            exit = fadeOut(animationSpec = tween(if (animationsEnabled) 120 else 0))
+        ) {
+            if (bubbleEvent != null) {
+                Box(
+                    modifier = Modifier
+                        .size(compactHeight)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onNextActivity
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IslandAppIcon(bubbleEvent, size = compactHeight - 12.dp, radius = 12.dp)
+                }
+            }
+        }
         Box(
             modifier = Modifier
                 .size(animatedWidth, animatedHeight)
@@ -587,36 +618,6 @@ fun NovaIslandContent(
 
         }
 
-        // Second activity, the detached minimal dot iOS shows next to the island. It scales down
-        // from the pill's size, so the eye reads it as leaving the island rather than popping in.
-        val bubbleEvent = secondary?.takeIf { secondActivityShown }
-        AnimatedVisibility(
-            visible = bubbleEvent != null,
-            enter = fadeIn(animationSpec = tween(if (animationsEnabled) 140 else 0)) +
-                scaleIn(
-                    initialScale = if (animationsEnabled) BUBBLE_SCALE else 1f,
-                    animationSpec = spring(dampingRatio = 0.38f, stiffness = 300f)
-                ),
-            exit = fadeOut(animationSpec = tween(if (animationsEnabled) 120 else 0))
-        ) {
-            if (bubbleEvent != null) {
-                Box(
-                    modifier = Modifier
-                        .size(compactHeight)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                        .combinedClickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onNextActivity
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    IslandAppIcon(bubbleEvent, size = compactHeight - 12.dp, radius = 12.dp)
-                }
-            }
-        }
     }
 }
 
