@@ -492,7 +492,8 @@ fun NovaIslandContent(
                 onReply = onReply,
                 activityCount = activityCount,
                 suggestions = suggestions,
-                onOpenPackage = onOpenPackage
+                onOpenPackage = onOpenPackage,
+                widgetValues = widgetValues
             )
 
         }
@@ -536,8 +537,14 @@ private fun CapsuleBody(
     onReply: () -> Unit,
     activityCount: Int,
     suggestions: List<Pair<String, String>>,
-    onOpenPackage: (String) -> Unit
+    onOpenPackage: (String) -> Unit,
+    widgetValues: Map<IslandWidget, String> = emptyMap()
 ) {
+    val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
+        IslandWidgets.enabled(settings)
+    } else {
+        emptyList()
+    }
     var callNow by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(event.callStart) {
         while (event.callStart != null) {
