@@ -782,6 +782,11 @@ fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSetting
             ToggleRow("Icône de l'application", "Affiche l'icône réelle à gauche de l'île", settings.showAppIcon) {
                 onSettingsChanged(settings.copy(showAppIcon = it))
             }
+            ToggleRow(
+                "Flou derrière l'île",
+                "Flou d'arrière-plan, seulement quand la carte est dépliée",
+                settings.blurBehind
+            ) { onSettingsChanged(settings.copy(blurBehind = it)) }
         }
     }
 }
