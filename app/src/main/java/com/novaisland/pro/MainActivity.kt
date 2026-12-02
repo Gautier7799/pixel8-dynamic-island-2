@@ -943,7 +943,6 @@ fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSetting
     }
 }
 
-@Composable
 private val durationRows = listOf(
     "MSG" to "Message",
     "MUSIC" to "Musique",
@@ -954,6 +953,7 @@ private val durationRows = listOf(
     "BATTERY" to "Batterie"
 )
 
+@Composable
 fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
