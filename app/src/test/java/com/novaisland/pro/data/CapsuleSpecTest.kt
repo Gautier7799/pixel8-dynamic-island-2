@@ -58,6 +58,14 @@ class CapsuleSpecTest {
     }
 
     @Test
+    fun eachPresentationKeepsItsOwnMargins() {
+        assertEquals(7, CapsuleSpecMapper.margins(CapsuleMoment.IDLE).horizontalDp)
+        assertEquals(8, CapsuleSpecMapper.margins(CapsuleMoment.COMPACT).horizontalDp)
+        assertEquals(16, CapsuleSpecMapper.margins(CapsuleMoment.EXPANDED).horizontalDp)
+        assertEquals(16, CapsuleSpecMapper.margins(CapsuleMoment.EXPANDED).verticalDp)
+    }
+
+    @Test
     fun theExpandedCardIsReadTopDown() {
         val spec = CapsuleSpecMapper.spec(CapsuleMoment.EXPANDED, pixel8)
 

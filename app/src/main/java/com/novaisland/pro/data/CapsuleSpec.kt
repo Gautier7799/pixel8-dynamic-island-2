@@ -15,6 +15,8 @@ data class ExpandedRegion(
     val placement: Placement = Placement.DEFAULT
 )
 
+data class ContentMargins(val horizontalDp: Int, val verticalDp: Int = 0)
+
 data class CapsuleMetrics(
     val idleWidthDp: Int,
     val idleHeightDp: Int,
@@ -109,6 +111,16 @@ object CapsuleSpecMapper {
             minimalOnly = false,
             regions = expandedRegions(metrics)
         )
+    }
+
+    /**
+     * Padding inside each presentation. The bar keeps its content clear of the rounded ends, the
+     * card gets a full margin; the idle pill hugs its badges.
+     */
+    fun margins(moment: CapsuleMoment): ContentMargins = when (moment) {
+        CapsuleMoment.IDLE -> ContentMargins(horizontalDp = 7)
+        CapsuleMoment.COMPACT -> ContentMargins(horizontalDp = 8)
+        CapsuleMoment.EXPANDED -> ContentMargins(horizontalDp = 16, verticalDp = 16)
     }
 
     /** The card is read top-down: the headline first, the actions last. */

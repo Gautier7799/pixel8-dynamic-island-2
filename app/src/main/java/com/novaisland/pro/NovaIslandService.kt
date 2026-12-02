@@ -195,6 +195,8 @@ data class IslandEvent(
 data class IslandAction(val title: String, val intent: PendingIntent)
 
 private const val KEY_QUEUE_SNAPSHOT = "island_queue_snapshot"
+private const val KEYLINE_ALPHA = 0.28f
+private const val BUBBLE_SCALE = 1.45f
 
 private val ClockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
@@ -493,6 +495,9 @@ fun NovaIslandContent(
                     color = when {
                         glow.value > 0.02f -> event.color.copy(alpha = glow.value * settings.glowIntensity)
                         settings.outline -> event.color.copy(alpha = 0.7f)
+                        // Keyline tint: a call, a timer and a download are told apart by the outline
+                        // before any word is read.
+                        mode != IslandMode.IDLE -> event.color.copy(alpha = KEYLINE_ALPHA)
                         else -> Color.White.copy(alpha = 0.06f)
                     },
                     shape = RoundedCornerShape(cornerRadius)
@@ -565,22 +570,34 @@ fun NovaIslandContent(
 
         }
 
-        // Second activity, the detached minimal dot iOS shows next to the island.
-        if (secondary != null && settings.showSecondActivity && !expanded) {
-            Box(
-                modifier = Modifier
-                    .size(compactHeight)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
-                    .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
-                    .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onNextActivity
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                IslandAppIcon(secondary, size = compactHeight - 12.dp, radius = 12.dp)
+        // Second activity, the detached minimal dot iOS shows next to the island. It scales down
+        // from the pill's size, so the eye reads it as leaving the island rather than popping in.
+        val bubbleEvent = secondary?.takeIf { settings.showSecondActivity && !expanded }
+        AnimatedVisibility(
+            visible = bubbleEvent != null,
+            enter = fadeIn(animationSpec = tween(if (animationsEnabled) 140 else 0)) +
+                scaleIn(
+                    initialScale = if (animationsEnabled) BUBBLE_SCALE else 1f,
+                    animationSpec = spring(dampingRatio = 0.38f, stiffness = 300f)
+                ),
+            exit = fadeOut(animationSpec = tween(if (animationsEnabled) 120 else 0))
+        ) {
+            if (bubbleEvent != null) {
+                Box(
+                    modifier = Modifier
+                        .size(compactHeight)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
+                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onNextActivity
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    IslandAppIcon(bubbleEvent, size = compactHeight - 12.dp, radius = 12.dp)
+                }
             }
         }
     }
@@ -611,6 +628,9 @@ private fun CapsuleBody(
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
 ) {
+    val idleMargins = CapsuleSpecMapper.margins(CapsuleMoment.IDLE).horizontalDp
+    val compactMargins = CapsuleSpecMapper.margins(CapsuleMoment.COMPACT).horizontalDp
+    val cardMargins = CapsuleSpecMapper.margins(CapsuleMoment.EXPANDED).horizontalDp
     val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
         IslandWidgets.enabled(settings)
     } else {
@@ -656,7 +676,7 @@ private fun CapsuleBody(
                     // Widgets sit on both sides of the camera hole, which stays free in the middle.
                     val half = (idleWidgets.size + 1) / 2
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = idleMargins.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
@@ -688,7 +708,7 @@ private fun CapsuleBody(
                 contentAlignment = Alignment.Center
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = compactMargins.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Two halves that never meet: the camera hole keeps the middle of the bar.
@@ -762,7 +782,7 @@ private fun CapsuleBody(
 
             // Expanded card
             Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
-                Column(modifier = Modifier.fillMaxSize().padding(Metrics.l)) {
+                Column(modifier = Modifier.fillMaxSize().padding(cardMargins.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IslandAppIcon(event, size = Metrics.iconLarge, radius = 10.dp)
                         Spacer(Modifier.width(12.dp))
