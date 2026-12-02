@@ -1,12 +1,6 @@
 package com.novaisland.pro
 
 import android.app.Notification
-import android.app.RemoteInput
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.service.notification.NotificationListenerService
@@ -27,27 +21,17 @@ class NovaNotificationListener : NotificationListenerService() {
     private val prefs by lazy { IslandSettingsStore.prefs(this) }
 
     /** The capsule asks for the system notification to be dismissed as well. */
-    private val cancelReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            val key = intent?.getStringExtra("key") ?: return
-            runCatching { cancelNotification(key) }
-        }
+    private val cancelListener: (String) -> Unit = { key ->
+        runCatching { cancelNotification(key) }
     }
 
     override fun onCreate() {
         super.onCreate()
-        val filter = IntentFilter("com.novaisland.pro.CANCEL_NOTIFICATION")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // An exported receiver let any app dismiss arbitrary notifications through
-            // cancelNotification(key).
-            registerReceiver(cancelReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(cancelReceiver, filter)
-        }
+        IslandBus.onCancel(cancelListener)
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(cancelReceiver) }
+        IslandBus.offCancel(cancelListener)
         super.onDestroy()
     }
 
@@ -103,41 +87,43 @@ class NovaNotificationListener : NotificationListenerService() {
 
         val replyAction = notification.actions?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
 
-        val intent = Intent("com.novaisland.pro.EVENT").apply {
-            putExtra("type", when {
-                isCall -> "CALL"
-                isNav -> "NAV"
-                isMedia -> "MUSIC"
-                else -> "MSG"
-            })
-            putExtra("title", title)
-            putExtra("text", text)
-            putExtra("icon", when {
-                isCall -> "📞"
-                isNav -> "🧭"
-                isMedia -> "🎵"
-                else -> "💬"
-            })
-            putExtra("color", when {
-                isCall -> "#34C759"
-                isNav -> "#0A84FF"
-                isMedia -> "#00E676"
-                else -> colorFor(sbn.packageName)
-            })
-            putExtra("appLabel", appLabel)
-            putExtra("appIcon", appIcon(sbn.packageName))
-            notification.contentIntent?.let { putExtra("contentIntent", it) }
-            putStringArrayListExtra("actionTitles", ArrayList(actions.map { it.first }))
-            putParcelableArrayListExtra("actionIntents", ArrayList(actions.map { it.second }))
-            putExtra("notificationKey", sbn.key)
-            putExtra("packageName", sbn.packageName)
-            replyAction?.let { reply ->
-                putExtra("replyActionIntent", reply.actionIntent)
-                putExtra("replyInputs", reply.remoteInputs)
-                putExtra("replyResultKey", reply.remoteInputs?.firstOrNull()?.resultKey)
-            }
-        }
-        sendBroadcast(intent)
+        // Same process as the overlay: hand the event over directly, no parcel round-trip and no
+        // broadcast export rules in the way.
+        IslandBus.post(
+            IslandEvent(
+                type = when {
+                    isCall -> "CALL"
+                    isNav -> "NAV"
+                    isMedia -> "MUSIC"
+                    else -> "MSG"
+                },
+                title = title,
+                text = text,
+                icon = when {
+                    isCall -> "\uD83D\uDCDE"
+                    isNav -> "\uD83E\uDDED"
+                    isMedia -> "\uD83C\uDFB5"
+                    else -> "\uD83D\uDCAC"
+                },
+                colorStr = when {
+                    isCall -> "#34C759"
+                    isNav -> "#0A84FF"
+                    isMedia -> "#00E676"
+                    else -> colorFor(sbn.packageName)
+                },
+                pendingIntent = notification.contentIntent,
+                appLabel = appLabel,
+                appIcon = appIcon(sbn.packageName),
+                actions = actions.map { IslandAction(it.first, it.second) },
+                isCall = isCall,
+                callStart = if (isCall) System.currentTimeMillis() else null,
+                notificationKey = sbn.key,
+                packageName = sbn.packageName,
+                replyAction = replyAction?.actionIntent,
+                replyInputs = replyAction?.remoteInputs,
+                replyResultKey = replyAction?.remoteInputs?.firstOrNull()?.resultKey
+            )
+        )
 
         // Optional: drop the original notification so the user does not read the same thing twice.
         if (prefs.getBoolean(IslandSettings.KEY_SILENCE, false) && !isMedia && !isCall) {

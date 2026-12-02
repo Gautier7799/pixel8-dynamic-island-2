@@ -953,6 +953,8 @@ class NovaIslandService : AccessibilityService() {
     private var screenOn = true
 
     private val handler = Handler(Looper.getMainLooper())
+    private val busEvent: (IslandEvent) -> Unit = { showEvent(it) }
+    private val busClear: () -> Unit = { clearIsland() }
     private val suggestionsExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var suggestionsRefreshPending = false
 
@@ -1078,13 +1080,7 @@ class NovaIslandService : AccessibilityService() {
                     }
                 }
                 "com.novaisland.pro.REFRESH" -> applyVisibility()
-                "com.novaisland.pro.CLEAR" -> {
-                    eventsState.value = emptyList()
-                    setMode(IslandMode.IDLE)
-                    handler.removeCallbacks(collapseRunnable)
-                    handler.removeCallbacks(glowRunnable)
-                    LockScreenBridge.clear(this@NovaIslandService)
-                }
+                "com.novaisland.pro.CLEAR" -> clearIsland()
             }
         }
     }
@@ -1163,11 +1159,7 @@ class NovaIslandService : AccessibilityService() {
     private fun dismissCurrent(context: Context, settings: IslandSettings) {
         val event = currentEvent
         if (settings.dismissCancelsNotification && event.notificationKey != null) {
-            context.sendBroadcast(
-                Intent("com.novaisland.pro.CANCEL_NOTIFICATION")
-                    .setPackage(packageName)
-                    .putExtra("key", event.notificationKey)
-            )
+            IslandBus.cancel(event.notificationKey)
         }
         setMode(IslandMode.IDLE)
         handler.removeCallbacks(collapseRunnable)
@@ -1197,6 +1189,14 @@ class NovaIslandService : AccessibilityService() {
                 suggestionsState.value = list
             }
         }
+    }
+
+    private fun clearIsland() {
+        eventsState.value = emptyList()
+        setMode(IslandMode.IDLE)
+        handler.removeCallbacks(collapseRunnable)
+        handler.removeCallbacks(glowRunnable)
+        LockScreenBridge.clear(this)
     }
 
     private fun setMode(mode: IslandMode) {
@@ -1496,6 +1496,8 @@ class NovaIslandService : AccessibilityService() {
             }
         }
         windowManager.addView(composeView, params)
+        IslandBus.onEvent(busEvent)
+        IslandBus.onClear(busClear)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1517,6 +1519,8 @@ class NovaIslandService : AccessibilityService() {
                 ?.unregisterNetworkCallback(connectivityCallback)
         }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        IslandBus.offEvent(busEvent)
+        IslandBus.offClear(busClear)
         handler.removeCallbacksAndMessages(null)
         suggestionsExecutor.shutdown()
         lifecycleOwner.onDestroy()
