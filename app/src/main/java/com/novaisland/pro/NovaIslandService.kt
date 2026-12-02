@@ -1113,23 +1113,8 @@ class NovaIslandService : AccessibilityService() {
         if (islandModeState.value == IslandMode.GLOW) setMode(IslandMode.IDLE)
     }
 
-    /** Drives download progress and keeps timers alive while the island is on screen. */
-    private val tickRunnable = object : Runnable {
-        override fun run() {
-            val list = eventsState.value
-            val updated = list.map { event ->
-                when {
-                    event.progress != null && event.progress < 100 ->
-                        event.copy(progress = (event.progress + 4).coerceAtMost(100))
-                    else -> event
-                }
-            }
-            if (updated != list) eventsState.value = updated
-            val running = updated.any { it.progress != null && it.progress < 100 }
-            if (running && islandModeState.value != IslandMode.IDLE) handler.postDelayed(this, 900L)
-        }
-    }
-
+    // Download progress is never simulated: NotificationListenerService supplies each real
+    // progress update. Faking increments here made downloads appear to advance when they had not.
     private val eventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -1238,10 +1223,6 @@ class NovaIslandService : AccessibilityService() {
                 event.progress
             )
         }
-        if (event.progress != null) {
-            handler.removeCallbacks(tickRunnable)
-            handler.post(tickRunnable)
-        }
     }
 
     /** Opens the app that posted the notification, falling back to its launch intent. */
@@ -1326,7 +1307,6 @@ class NovaIslandService : AccessibilityService() {
         setMode(IslandMode.IDLE)
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
-        handler.removeCallbacks(tickRunnable)
         LockScreenBridge.clear(this)
     }
 
