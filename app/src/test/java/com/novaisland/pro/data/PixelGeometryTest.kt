@@ -8,37 +8,28 @@ class PixelGeometryTest {
     private val density = 2.625f // Pixel 8, 1080 x 2400
 
     @Test
-    fun aCentredPunchHoleNeedsNoHorizontalOffset() {
+    fun aCentredPunchHoleNeedsNoOffset() {
         val geometry = PixelGeometry.fromCutout(511, 0, 569, 58, 1080, density)
 
-        assertEquals(0, geometry.xDp)
-        assertEquals(0, geometry.yDp)
-        assertEquals(22 + PixelGeometry.RING_DP * 2, geometry.widthDp)
-        assertEquals(22 + PixelGeometry.RING_DP, geometry.heightDp)
+        assertEquals(IslandGeometry(0, 0), geometry)
     }
 
     @Test
-    fun anOffsetHoleMovesThePillTowardsIt() {
+    fun anOffsetHoleMovesTheCapsuleTowardsIt() {
         val geometry = PixelGeometry.fromCutout(0, 0, 58, 58, 1080, density)
 
         assertEquals(-194, geometry.xDp)
+        assertEquals(0, geometry.yDp)
     }
 
     @Test
-    fun aHoleBelowTheTopEdgePushesThePillDown() {
-        val geometry = PixelGeometry.fromCutout(511, 26, 569, 84, 1080, density)
-
-        assertEquals(9, geometry.yDp)
+    fun aHoleBelowTheTopEdgePushesTheCapsuleDown() {
+        assertEquals(9, PixelGeometry.fromCutout(511, 26, 569, 84, 1080, density).yDp)
     }
 
     @Test
-    fun aHoleOnTheTopEdgeNeverLeavesTheScreen() {
-        assertEquals(0, PixelGeometry.fromCutout(511, 0, 569, 58, 1080, density).yDp)
-    }
-
-    @Test
-    fun aMissingCutoutProducesNothing() {
-        assertEquals(IslandGeometry(0, 0, 0, 0), PixelGeometry.fromCutout(0, 0, 0, 0, 1080, density))
-        assertEquals(IslandGeometry(0, 0, 0, 0), PixelGeometry.fromCutout(10, 0, 5, 5, 1080, density))
+    fun aMissingCutoutProducesNoOffset() {
+        assertEquals(IslandGeometry(0, 0), PixelGeometry.fromCutout(0, 0, 0, 0, 1080, density))
+        assertEquals(IslandGeometry(0, 0), PixelGeometry.fromCutout(10, 0, 5, 5, 1080, density))
     }
 }
