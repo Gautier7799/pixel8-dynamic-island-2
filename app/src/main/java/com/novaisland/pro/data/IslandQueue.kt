@@ -31,13 +31,22 @@ object IslandQueue {
             }
         }
 
+    /**
+     * Rank first, so a call is never pushed out by a message; then the relevance score, which is how
+     * ActivityKit picks the activity to show when several are live; then the newest.
+     */
+    private fun ordered(events: List<IslandEvent>): List<IslandEvent> = events.sortedWith(
+        compareByDescending<IslandEvent> { it.priority }
+            .thenByDescending { it.relevance }
+            .thenByDescending { it.createdAt }
+    )
+
     /** Restores the queue after a process death, dropping whatever expired meanwhile. */
     fun restore(saved: List<IslandEvent>, now: Long): List<IslandEvent> =
-        IslandExpiry.prune(now, saved).sortedByDescending { it.priority }.take(MAX)
+        ordered(IslandExpiry.prune(now, saved)).take(MAX)
 
     fun merge(current: List<IslandEvent>, incoming: IslandEvent): List<IslandEvent> {
         val kept = current.filterNot { identity(it) == identity(incoming) }
-        // current is stored newest first, so prepending keeps every rank in time order.
-        return IslandPriority.sort(listOf(incoming) + kept) { it.priority }.take(MAX)
+        return ordered(listOf(incoming) + kept).take(MAX)
     }
 }

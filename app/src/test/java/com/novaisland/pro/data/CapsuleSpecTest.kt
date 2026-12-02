@@ -22,6 +22,14 @@ class CapsuleSpecTest {
     }
 
     @Test
+    fun aNarrowBarDropsTheTitleLikeAppleDoes() {
+        // 412 dp: 151 dp on each side, a title fits.
+        assertFalse(pixel8.narrowBar)
+        // 260 dp: 172 dp bar, 75 dp on each side, only an icon and a value fit.
+        assertTrue(CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 260).narrowBar)
+    }
+
+    @Test
     fun theRestingCapsuleIsABarAndNotADisc() {
         assertEquals(90, pixel8.idleWidthDp)
         assertEquals(30, pixel8.idleHeightDp)
@@ -49,7 +57,8 @@ class CapsuleSpecTest {
         val narrow = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 320)
 
         assertEquals(296, narrow.cardWidthDp)
-        assertEquals(170, narrow.cardHeightDp)
+        // 160: the system truncates a Live Activity taller than that.
+        assertEquals(160, narrow.cardHeightDp)
     }
 
     @Test
@@ -95,7 +104,7 @@ class CapsuleSpecTest {
         val spec = CapsuleSpecMapper.spec(CapsuleMoment.EXPANDED, pixel8)
 
         assertEquals(371, spec.widthDp)
-        assertEquals(170, spec.heightDp)
+        assertEquals(160, spec.heightDp)
         assertEquals(
             listOf(RegionPosition.CENTER, RegionPosition.BOTTOM),
             spec.regions.map { it.position }

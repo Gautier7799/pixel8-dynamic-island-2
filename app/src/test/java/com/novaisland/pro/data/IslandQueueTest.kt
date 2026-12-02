@@ -25,6 +25,24 @@ class IslandQueueTest {
     }
 
     @Test
+    fun aHigherRelevanceScoreWinsWithinTheSameRank() {
+        val quiet = message("k1", "bruit").copy(relevance = 10f)
+        val important = message("k2", "important").copy(relevance = 90f)
+
+        val merged = IslandQueue.merge(listOf(quiet), important)
+
+        assertEquals("important", merged.first().text)
+    }
+
+    @Test
+    fun relevanceNeverBeatsTheRankOfACall() {
+        val message = message("k1", "bavard").copy(relevance = 100f)
+        val call = IslandEvent(type = "CALL", title = "Appel", appLabel = "Téléphone", notificationKey = "k2", isCall = true)
+
+        assertEquals("CALL", IslandQueue.merge(listOf(message), call).first().type)
+    }
+
+    @Test
     fun aCallStaysInFrontOfMessages() {
         val call = IslandEvent(type = "CALL", title = "Appel", appLabel = "Téléphone", notificationKey = "k2", isCall = true)
 

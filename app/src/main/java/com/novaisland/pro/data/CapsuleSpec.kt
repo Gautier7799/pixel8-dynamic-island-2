@@ -26,7 +26,9 @@ data class CapsuleMetrics(
     val cardHeightDp: Int,
     /** Usable width on each side of the punch hole once the bar is centred on it. */
     val besideHoleDp: Int,
-    val compactFits: Boolean
+    val compactFits: Boolean,
+    /** True when each half is too narrow for a title, like Apple's limited-width presentation. */
+    val narrowBar: Boolean = false
 )
 
 data class CapsuleSpec(
@@ -54,7 +56,12 @@ object CapsuleSpecMapper {
     const val DEFAULT_STATUS_BAR_DP = 30
     const val BAR_MIN_HEIGHT_DP = 30
     const val CARD_WIDTH_DP = 371
-    const val CARD_HEIGHT_DP = 170
+
+    /** The system truncates a Live Activity taller than 160 points, so the card stays under it. */
+    const val CARD_HEIGHT_DP = 160
+
+    /** Below this, a half of the bar only fits an icon and a value: the title has to go. */
+    const val NARROW_BESIDE_DP = 80
     const val SCREEN_MARGIN_DP = 24
 
     fun metrics(
@@ -77,7 +84,8 @@ object CapsuleSpecMapper {
             cardWidthDp = minOf(CARD_WIDTH_DP, screenWidthDp - SCREEN_MARGIN_DP),
             cardHeightDp = CARD_HEIGHT_DP,
             besideHoleDp = beside,
-            compactFits = beside >= MIN_BESIDE_HOLE_DP
+            compactFits = beside >= MIN_BESIDE_HOLE_DP,
+            narrowBar = beside < NARROW_BESIDE_DP
         )
     }
 
