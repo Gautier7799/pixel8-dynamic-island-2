@@ -1,6 +1,7 @@
 package com.novaisland.pro
 
 import android.content.pm.PackageManager
+import java.lang.reflect.Method
 import rikka.shizuku.Shizuku
 
 /**
@@ -18,12 +19,29 @@ object ShizukuBridge {
         runCatching { Shizuku.requestPermission(requestCode) }
     }
 
-    /** Runs a command with the shell's rights and returns its output, or null on any failure. */
+    /**
+     * Runs a command with the shell's rights and returns its output, or null on any failure.
+     * `Shizuku.newProcess` is not part of the public API surface, so it is reached reflectively;
+     * if the field is renamed in a future release the feature simply turns itself off.
+     */
     fun run(command: String): String? = runCatching {
         if (!hasPermission()) return null
-        val process = Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
+        val method = newProcess ?: return null
+        val process = method.invoke(null, arrayOf("sh", "-c", command), null, null) as? Process
+            ?: return null
         val output = process.inputStream.bufferedReader().use { it.readText() }
         process.waitFor()
         output
     }.getOrNull()
+
+    private val newProcess: Method? by lazy {
+        runCatching {
+            Shizuku::class.java.getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java
+            ).apply { isAccessible = true }
+        }.getOrNull()
+    }
 }
