@@ -52,7 +52,7 @@ class IslandPriorityTest {
             Item("new-msg", IslandPriority.MESSAGE)
         )
         val sorted = IslandPriority.sort(queued) { it.rank }
-        assertEquals(listOf("call", "old-msg", "new-msg"), sorted.map { it.id })
+        assertEquals(listOf("call", "new-msg", "old-msg"), sorted.map { it.id })
     }
 
     @Test

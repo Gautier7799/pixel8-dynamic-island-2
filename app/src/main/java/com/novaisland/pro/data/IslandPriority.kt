@@ -24,8 +24,12 @@ object IslandPriority {
         else -> MESSAGE
     }
 
-    /** Newest first inside the same rank, highest rank first overall. */
-    fun <T> sort(items: List<T>, rank: (T) -> Int): List<T> = items.sortedByDescending(rank)
+    /**
+     * Highest rank first, newest first inside the same rank. Callers append the incoming activity,
+     * so reversing before the (stable) sort is what puts the latest one at the head of its group.
+     */
+    fun <T> sort(items: List<T>, rank: (T) -> Int): List<T> =
+        items.asReversed().sortedByDescending(rank)
 
     fun keepTop(items: List<Int>, max: Int): List<Int> =
         items.sortedDescending().take(max)
