@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.service.notification.NotificationListenerService
+import android.service.notification.NotificationListenerService.Ranking
 import android.service.notification.StatusBarNotification
 import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.IslandSettings
@@ -21,6 +22,11 @@ import com.novaisland.pro.data.NotificationLog
 class NovaNotificationListener : NotificationListenerService() {
 
     private val prefs by lazy { IslandSettingsStore.prefs(this) }
+
+    private companion object {
+        /** Not exposed as a public constant on Notification. */
+        const val CHRONOMETER_BASE = "android.chronometerBase"
+    }
 
     /** The capsule asks for the system notification to be dismissed as well. */
     private val cancelListener: (String) -> Unit = { key ->
@@ -61,9 +67,10 @@ class NovaNotificationListener : NotificationListenerService() {
             max = extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0),
             indeterminate = extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)
         )
+        val ranking = rankingOf(sbn.key)
         val silent = NotificationClassifier.isSilent(
-            importance = importanceOf(sbn.key),
-            isAmbient = extras.getBoolean(Notification.EXTRA_IS_AMBIENT, false),
+            importance = ranking?.importance,
+            isAmbient = ranking?.isAmbient ?: false,
             priority = notification.priority
         )
 
@@ -78,7 +85,7 @@ class NovaNotificationListener : NotificationListenerService() {
         val timerEnd = if (extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false) &&
             extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
         ) {
-            val base = extras.getLong(Notification.EXTRA_CHRONOMETER_BASE, 0L)
+            val base = extras.getLong(CHRONOMETER_BASE, 0L)
             if (base > 0L) System.currentTimeMillis() + (base - SystemClock.elapsedRealtime()) else null
         } else {
             null
@@ -161,8 +168,11 @@ class NovaNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun importanceOf(key: String): Int? =
-        runCatching { currentRanking.getRanking(key).importance }.getOrNull()
+    private fun rankingOf(key: String): Ranking? {
+        val out = Ranking()
+        val found = runCatching { currentRanking.getRanking(key, out) }.getOrDefault(false)
+        return if (found) out else null
+    }
 
     /** A notification leaving the shade must leave the capsule too. */
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
