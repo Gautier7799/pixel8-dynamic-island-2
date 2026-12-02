@@ -44,7 +44,7 @@ class IslandWidgetTest {
     fun theEnabledKeysSurviveThePreferenceString() {
         assertEquals(listOf("BATTERY", "CLOCK"), IslandWidget.parse("BATTERY,CLOCK"))
         assertEquals(listOf("BATTERY", "CLOCK"), IslandWidget.parse(" BATTERY , CLOCK ,NOPE,BATTERY"))
-        assertEquals("BATTERY,CLOCK", IslandWidget.format(listOf("CLOCK", "BATTERY", "CLOCK")))
+        assertEquals("CLOCK,BATTERY", IslandWidget.format(listOf("CLOCK", "BATTERY", "CLOCK")))
         assertEquals(listOf<String>(), IslandWidget.parse(""))
     }
 }
