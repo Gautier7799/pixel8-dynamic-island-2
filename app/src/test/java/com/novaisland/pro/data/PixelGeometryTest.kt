@@ -28,6 +28,30 @@ class PixelGeometryTest {
     }
 
     @Test
+    fun capsuleHeightIsCentredOnTheCameraHole() {
+        val geometry = PixelGeometry.fromCutout(
+            left = 511,
+            top = 26,
+            right = 569,
+            bottom = 84,
+            screenWidthPx = 1080,
+            density = density,
+            capsuleHeightDp = 37f
+        )
+
+        assertEquals(0, geometry.xDp)
+        assertEquals(-7, geometry.yDp)
+    }
+
+    @Test
+    fun invalidDensityProducesNoOffset() {
+        assertEquals(
+            IslandGeometry(0, 0),
+            PixelGeometry.fromCutout(511, 0, 569, 58, 1080, 0f, 37f)
+        )
+    }
+
+    @Test
     fun aMissingCutoutProducesNoOffset() {
         assertEquals(IslandGeometry(0, 0), PixelGeometry.fromCutout(0, 0, 0, 0, 1080, density))
         assertEquals(IslandGeometry(0, 0), PixelGeometry.fromCutout(10, 0, 5, 5, 1080, density))
