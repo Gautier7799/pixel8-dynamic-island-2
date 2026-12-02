@@ -44,15 +44,33 @@ jobs:
           ls "$SDK/platforms" 2>/dev/null | tail -3 || true
 
       # The wrapper is not committed, so generate it once per run before building.
+      # Maven Central answers 429 to shared runner IPs often enough to fail a build on its own.
       - name: Bootstrap Gradle wrapper
         run: |
+          retry() {
+            for attempt in 1 2 3; do
+              "$@" && return 0
+              echo "attempt $attempt failed, retrying in $((attempt * 30))s"
+              sleep $((attempt * 30))
+            done
+            return 1
+          }
           if [ ! -f gradlew ]; then
-            gradle wrapper --gradle-version 8.4 --no-daemon
+            retry gradle wrapper --gradle-version 8.4 --no-daemon
           fi
           chmod +x ./gradlew
 
       - name: Build release APK (signed with the committed key)
-        run: ./gradlew clean assembleRelease --no-daemon --stacktrace
+        run: |
+          retry() {
+            for attempt in 1 2 3; do
+              "$@" && return 0
+              echo "attempt $attempt failed, retrying in $((attempt * 30))s"
+              sleep $((attempt * 30))
+            done
+            return 1
+          }
+          retry ./gradlew clean assembleRelease --no-daemon --stacktrace
 
       - name: Verify the signing certificate
         run: |
