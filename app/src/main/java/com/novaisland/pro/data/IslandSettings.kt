@@ -70,6 +70,11 @@ data class IslandSettings(
         const val KEY_HIDE_LANDSCAPE = "hide_landscape"
         const val KEY_SILENCE = "silence_shown"
         const val KEY_BLUR_BEHIND = "blur_behind"
+
+        /** Last event the overlay actually handled, shown in the app's diagnostic card. */
+        const val KEY_LAST_EVENT_TS = "last_event_ts"
+        const val KEY_LAST_EVENT_TYPE = "last_event_type"
+        const val KEY_LAST_EVENT_APP = "last_event_app"
     }
 }
 

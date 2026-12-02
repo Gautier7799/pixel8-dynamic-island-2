@@ -75,7 +75,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -94,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -116,12 +116,7 @@ import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.Metrics
 import com.novaisland.pro.ui.NovaTheme
 import com.novaisland.pro.ui.tr
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -958,7 +953,6 @@ class NovaIslandService : AccessibilityService() {
     private var screenOn = true
 
     private val handler = Handler(Looper.getMainLooper())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val suggestionsExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var suggestionsRefreshPending = false
 
@@ -969,11 +963,11 @@ class NovaIslandService : AccessibilityService() {
         get() = eventsState.value.getOrNull(currentIndexState.value + 1)
 
     private val collapseRunnable = Runnable {
-        if (islandModeState.value == IslandMode.EVENT_COMPACT) islandModeState.value = IslandMode.IDLE
+        if (islandModeState.value == IslandMode.EVENT_COMPACT) setMode(IslandMode.IDLE)
     }
 
     private val glowRunnable = Runnable {
-        if (islandModeState.value == IslandMode.GLOW) islandModeState.value = IslandMode.IDLE
+        if (islandModeState.value == IslandMode.GLOW) setMode(IslandMode.IDLE)
     }
 
     /** Drives download progress and keeps timers alive while the island is on screen. */
@@ -1057,33 +1051,36 @@ class NovaIslandService : AccessibilityService() {
                     val timerSeconds = intent.getIntExtra("timerSeconds", -1)
                         .takeIf { it > 0 }
 
-                    showEvent(
-                        IslandEvent(
-                            type = intent.getStringExtra("type") ?: "MSG",
-                            title = intent.getStringExtra("title") ?: "",
-                            text = intent.getStringExtra("text") ?: "",
-                            icon = intent.getStringExtra("icon") ?: "💬",
-                            colorStr = intent.getStringExtra("color") ?: "#FFFFFF",
-                            pendingIntent = pendingIntent,
-                            appLabel = intent.getStringExtra("appLabel") ?: "Notification",
-                            appIcon = icon,
-                            progress = progress,
-                            timerEnd = timerSeconds?.let { System.currentTimeMillis() + it * 1000L },
-                            actions = actions,
-                            isCall = intent.getStringExtra("type") == "CALL" || intent.getBooleanExtra("isCall", false),
-                            callStart = if (intent.getStringExtra("type") == "CALL") System.currentTimeMillis() else null,
-                            notificationKey = intent.getStringExtra("notificationKey"),
-                            packageName = intent.getStringExtra("packageName"),
-                            replyAction = replyActionIntent,
-                            replyInputs = replyInputs,
-                            replyResultKey = intent.getStringExtra("replyResultKey")
+                    // A malformed extra must not take the overlay down with it.
+                    runCatching {
+                        showEvent(
+                            IslandEvent(
+                                type = intent.getStringExtra("type") ?: "MSG",
+                                title = intent.getStringExtra("title") ?: "",
+                                text = intent.getStringExtra("text") ?: "",
+                                icon = intent.getStringExtra("icon") ?: "💬",
+                                colorStr = intent.getStringExtra("color") ?: "#FFFFFF",
+                                pendingIntent = pendingIntent,
+                                appLabel = intent.getStringExtra("appLabel") ?: "Notification",
+                                appIcon = icon,
+                                progress = progress,
+                                timerEnd = timerSeconds?.let { System.currentTimeMillis() + it * 1000L },
+                                actions = actions,
+                                isCall = intent.getStringExtra("type") == "CALL" || intent.getBooleanExtra("isCall", false),
+                                callStart = if (intent.getStringExtra("type") == "CALL") System.currentTimeMillis() else null,
+                                notificationKey = intent.getStringExtra("notificationKey"),
+                                packageName = intent.getStringExtra("packageName"),
+                                replyAction = replyActionIntent,
+                                replyInputs = replyInputs,
+                                replyResultKey = intent.getStringExtra("replyResultKey")
+                            )
                         )
-                    )
+                    }
                 }
                 "com.novaisland.pro.REFRESH" -> applyVisibility()
                 "com.novaisland.pro.CLEAR" -> {
                     eventsState.value = emptyList()
-                    islandModeState.value = IslandMode.IDLE
+                    setMode(IslandMode.IDLE)
                     handler.removeCallbacks(collapseRunnable)
                     handler.removeCallbacks(glowRunnable)
                     LockScreenBridge.clear(this@NovaIslandService)
@@ -1093,16 +1090,21 @@ class NovaIslandService : AccessibilityService() {
     }
 
     private fun showEvent(event: IslandEvent) {
+        prefs.edit {
+            putLong(IslandSettings.KEY_LAST_EVENT_TS, System.currentTimeMillis())
+            putString(IslandSettings.KEY_LAST_EVENT_TYPE, event.type)
+            putString(IslandSettings.KEY_LAST_EVENT_APP, event.appLabel)
+        }
         // Highest rank first, newest first inside the same rank.
         eventsState.value = IslandPriority.sort(eventsState.value + event) { it.priority }.take(3)
         currentIndexState.value = 0
         val settings = settingsState.value
-        islandModeState.value = when {
+        setMode(when {
             event.isCall -> IslandMode.EVENT_EXPANDED
             settings.discreteMode && event.priority >= IslandPriority.IMPORTANT -> IslandMode.GLOW
             settings.autoExpand -> IslandMode.EVENT_EXPANDED
             else -> IslandMode.EVENT_COMPACT
-        }
+        })
         refreshSuggestions(event.packageName)
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
@@ -1167,7 +1169,7 @@ class NovaIslandService : AccessibilityService() {
                     .putExtra("key", event.notificationKey)
             )
         }
-        islandModeState.value = IslandMode.IDLE
+        setMode(IslandMode.IDLE)
         handler.removeCallbacks(collapseRunnable)
         handler.removeCallbacks(glowRunnable)
         LockScreenBridge.clear(this)
@@ -1197,22 +1199,19 @@ class NovaIslandService : AccessibilityService() {
         }
     }
 
+    private fun setMode(mode: IslandMode) {
+        islandModeState.value = mode
+        applyBlurBehind(settingsState.value.blurBehind && mode == IslandMode.EVENT_EXPANDED)
+    }
+
     /**
      * Blur-behind only while the card is expanded and the user asked for it. Leaving
      * FLAG_BLUR_BEHIND on a wrapping overlay that resizes on every animation frame makes the
      * compositor blur the whole screen continuously, which freezes the device.
      */
-    private fun observeBlurBehind() {
-        scope.launch {
-            snapshotFlow { settingsState.value.blurBehind to islandModeState.value }
-                .collect { (wanted, mode) ->
-                    applyBlurBehind(wanted && mode == IslandMode.EVENT_EXPANDED)
-                }
-        }
-    }
-
     private fun applyBlurBehind(active: Boolean) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !::composeView.isInitialized) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (!::composeView.isInitialized || !::params.isInitialized) return
         val enable = active && windowManager.isCrossWindowBlurEnabled
         val applied = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND != 0
         if (enable == applied) return
@@ -1239,7 +1238,7 @@ class NovaIslandService : AccessibilityService() {
         if (eventsState.value.size < 2) return
         currentIndexState.value =
             (currentIndexState.value - 1 + eventsState.value.size) % eventsState.value.size
-        islandModeState.value = IslandMode.EVENT_COMPACT
+        setMode(IslandMode.EVENT_COMPACT)
         handler.removeCallbacks(collapseRunnable)
         handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
     }
@@ -1247,7 +1246,7 @@ class NovaIslandService : AccessibilityService() {
     private fun nextActivity() {
         if (eventsState.value.size < 2) return
         currentIndexState.value = (currentIndexState.value + 1) % eventsState.value.size
-        islandModeState.value = IslandMode.EVENT_COMPACT
+        setMode(IslandMode.EVENT_COMPACT)
         handler.removeCallbacks(collapseRunnable)
         handler.postDelayed(collapseRunnable, settingsState.value.collapseSeconds * 1000L)
     }
@@ -1438,17 +1437,17 @@ class NovaIslandService : AccessibilityService() {
                             )
                             currentIndexState.value = 0
                         }
-                        islandModeState.value = IslandMode.EVENT_EXPANDED
+                        setMode(IslandMode.EVENT_EXPANDED)
                         handler.removeCallbacks(collapseRunnable)
                         handler.postDelayed(collapseRunnable, currentSettings.collapseSeconds * 1000L)
                     },
                     onOpenApp = {
                         openOwnerApp(context, currentEvent)
-                        islandModeState.value = IslandMode.IDLE
+                        setMode(IslandMode.IDLE)
                         handler.removeCallbacks(collapseRunnable)
                     },
                     onOpenSettings = {
-                        islandModeState.value = IslandMode.IDLE
+                        setMode(IslandMode.IDLE)
                         handler.removeCallbacks(collapseRunnable)
                         val intent = Intent(context, MainActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -1457,7 +1456,7 @@ class NovaIslandService : AccessibilityService() {
                     },
                     onNextActivity = { nextActivity() },
                     onCollapse = {
-                        islandModeState.value = IslandMode.EVENT_COMPACT
+                        setMode(IslandMode.EVENT_COMPACT)
                         handler.removeCallbacks(collapseRunnable)
                         handler.postDelayed(collapseRunnable, currentSettings.collapseSeconds * 1000L)
                     },
@@ -1465,7 +1464,7 @@ class NovaIslandService : AccessibilityService() {
                         if (eventsState.value.size > 1) {
                             nextActivity()
                         } else {
-                            islandModeState.value = IslandMode.IDLE
+                            setMode(IslandMode.IDLE)
                             handler.removeCallbacks(collapseRunnable)
                         }
                     },
@@ -1473,7 +1472,7 @@ class NovaIslandService : AccessibilityService() {
                         if (eventsState.value.size > 1) {
                             previousActivity()
                         } else if (eventsState.value.isNotEmpty()) {
-                            islandModeState.value = IslandMode.EVENT_COMPACT
+                            setMode(IslandMode.EVENT_COMPACT)
                             handler.removeCallbacks(collapseRunnable)
                             handler.postDelayed(
                                 collapseRunnable,
@@ -1497,7 +1496,6 @@ class NovaIslandService : AccessibilityService() {
             }
         }
         windowManager.addView(composeView, params)
-        observeBlurBehind()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -1520,7 +1518,6 @@ class NovaIslandService : AccessibilityService() {
         }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         handler.removeCallbacksAndMessages(null)
-        scope.cancel()
         suggestionsExecutor.shutdown()
         lifecycleOwner.onDestroy()
         if (::composeView.isInitialized) windowManager.removeView(composeView)
