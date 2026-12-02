@@ -229,6 +229,12 @@ fun AudioVisualizer(color: Color, barHeight: Dp = 14.dp, barWidth: Dp = 2.5.dp) 
     }
 }
 
+/** A privacy dot: the sensor that is currently in use, with no value. */
+@Composable
+private fun WidgetBadge(icon: String) {
+    Text(icon, fontSize = 9.sp)
+}
+
 /** One idle widget: a small emoji and its value, only drawn when there is something to say. */
 @Composable
 private fun WidgetBadge(widget: IslandWidget, value: String) {
@@ -316,7 +322,8 @@ fun NovaIslandContent(
     suggestions: List<Pair<String, String>> = emptyList(),
     onOpenPackage: (String) -> Unit = {},
     onIdleShortcut: () -> Unit = {},
-    widgetValues: Map<IslandWidget, String> = emptyMap()
+    widgetValues: Map<IslandWidget, String> = emptyMap(),
+    privacy: PrivacyState = PrivacyState()
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -337,7 +344,7 @@ fun NovaIslandContent(
     } else {
         emptyList()
     }
-    val idleWidgetsWidth = (idleWidgets.size * 34).dp
+    val idleWidgetsWidth = ((idleWidgets.size + if (privacy.active) 1 else 0) * 34).dp
     val expandedWidth = minOf(Metrics.cardWidth, maxWidth)
 
     val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
@@ -367,7 +374,7 @@ fun NovaIslandContent(
     val baseWidth by animateDpAsState(
         when {
             mode == IslandMode.EVENT_COMPACT -> barWidth
-            idleWidgets.isNotEmpty() -> compactWidth + idleWidgetsWidth
+            idleWidgets.isNotEmpty() || privacy.active -> compactWidth + idleWidgetsWidth
             else -> compactWidth
         },
         spring(dampingRatio = 0.8f, stiffness = 400f),
@@ -494,7 +501,8 @@ fun NovaIslandContent(
                 suggestions = suggestions,
                 onOpenPackage = onOpenPackage,
                 cutoutWidth = compactWidth,
-                widgetValues = widgetValues
+                widgetValues = widgetValues,
+                privacy = privacy
             )
 
         }
@@ -540,7 +548,8 @@ private fun CapsuleBody(
     suggestions: List<Pair<String, String>>,
     onOpenPackage: (String) -> Unit,
     cutoutWidth: Dp = 0.dp,
-    widgetValues: Map<IslandWidget, String> = emptyMap()
+    widgetValues: Map<IslandWidget, String> = emptyMap(),
+    privacy: PrivacyState = PrivacyState()
 ) {
     val idleWidgets = if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) {
         IslandWidgets.enabled(settings)
@@ -575,7 +584,7 @@ private fun CapsuleBody(
                     .alpha(if (mode == IslandMode.IDLE || mode == IslandMode.GLOW) 1f else 0f),
                 contentAlignment = Alignment.Center
             ) {
-                if (idleWidgets.isEmpty()) {
+                if (idleWidgets.isEmpty() && !privacy.active) {
                     if (event.title.isNotBlank() || mode == IslandMode.GLOW) {
                         IslandAppIcon(
                             event,
@@ -595,6 +604,8 @@ private fun CapsuleBody(
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (privacy.camera) WidgetBadge("📷")
+                            if (privacy.microphone) WidgetBadge("🎤")
                             idleWidgets.take(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
                         }
                         Spacer(Modifier.width(cutoutWidth))
@@ -1021,6 +1032,18 @@ class NovaIslandService : AccessibilityService() {
     private val suggestionsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
     private var screenOn = true
     private var systemEventMonitor: SystemEventMonitor? = null
+    private val privacyState = mutableStateOf(PrivacyState())
+    private val privacyTicker = object : Runnable {
+        override fun run() {
+            privacyState.value = if (settingsState.value.privacyDots && ShizukuBridge.hasPermission()) {
+                PrivacyMonitor.read()
+            } else {
+                PrivacyState()
+            }
+            handler.postDelayed(this, 5_000L)
+        }
+    }
+    private var statusBarHidden = false
     private val widgetValuesState = mutableStateOf<Map<IslandWidget, String>>(emptyMap())
     private val widgetTicker = object : Runnable {
         override fun run() {
@@ -1372,6 +1395,15 @@ class NovaIslandService : AccessibilityService() {
         settingsState.value = IslandSettingsStore.load(sharedPreferences)
         applyPosition()
         applyVisibility()
+        applyStatusBar(settingsState.value.hideStatusBar)
+    }
+
+    /** Hide the status bar only when asked and only when Shizuku can actually do it. */
+    private fun applyStatusBar(hide: Boolean) {
+        if (hide == statusBarHidden) return
+        if (!ShizukuBridge.hasPermission()) return
+        val ok = if (hide) StatusBarController.hide() else StatusBarController.restore()
+        if (ok) statusBarHidden = hide
     }
 
     private fun applyPosition() {
@@ -1523,6 +1555,7 @@ class NovaIslandService : AccessibilityService() {
                     },
                     onIdleShortcut = { performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN) },
                     widgetValues = widgetValuesState.value,
+                    privacy = privacyState.value,
                     onNextActivity = { nextActivity() },
                     onCollapse = {
                         setMode(IslandMode.EVENT_COMPACT)
@@ -1572,6 +1605,9 @@ class NovaIslandService : AccessibilityService() {
         ).also { it.start() }
         handler.removeCallbacks(widgetTicker)
         widgetTicker.run()
+        handler.removeCallbacks(privacyTicker)
+        privacyTicker.run()
+        applyStatusBar(settingsState.value.hideStatusBar)
         IslandBus.onEvent(busEvent)
         IslandBus.onClear(busClear)
         IslandBus.onDismissed(busDismissed)
@@ -1596,6 +1632,8 @@ class NovaIslandService : AccessibilityService() {
         }
         if (::prefs.isInitialized) prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         handler.removeCallbacks(widgetTicker)
+        handler.removeCallbacks(privacyTicker)
+        if (statusBarHidden) StatusBarController.restore()
         systemEventMonitor?.stop()
         systemEventMonitor = null
         IslandBus.offEvent(busEvent)
