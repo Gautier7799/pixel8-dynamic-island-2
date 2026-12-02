@@ -10,13 +10,31 @@ class CapsuleSpecTest {
     private val pixel8 = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, cutoutDp = 22, 0, 0, 412)
 
     @Test
-    fun autoHugsTheHole() {
-        assertEquals(36, pixel8.idleWidthDp)
-        assertEquals(30, pixel8.idleHeightDp)
-        assertEquals(240, pixel8.barWidthDp)
+    fun theBarSpansFromTheLteIconToTheClock() {
+        assertEquals(412 - 2 * CapsuleSpecMapper.STATUS_ICON_RESERVE_DP, pixel8.barWidthDp)
+        assertEquals(332, pixel8.barWidthDp)
         assertEquals(30, pixel8.barHeightDp)
-        assertEquals(109, pixel8.besideHoleDp)
+        assertEquals(155, pixel8.besideHoleDp)
         assertTrue(pixel8.compactFits)
+    }
+
+    @Test
+    fun theRestingCapsuleIsABarAndNotADisc() {
+        assertEquals(90, pixel8.idleWidthDp)
+        assertEquals(30, pixel8.idleHeightDp)
+        assertTrue(
+            "the idle capsule must read as a bar",
+            pixel8.idleWidthDp >= 3 * pixel8.idleHeightDp
+        )
+    }
+
+    @Test
+    fun theBarNeverGrowsWiderThanTheHoleNeeds() {
+        // A narrow phone keeps room on both sides of the camera instead of covering the icons.
+        val narrow = CapsuleSpecMapper.metrics(CapsuleStyle.AUTO, 22, 0, 0, 320)
+
+        assertEquals(240, narrow.barWidthDp)
+        assertTrue(narrow.barWidthDp <= 320 - 2 * CapsuleSpecMapper.STATUS_ICON_RESERVE_DP + 1)
     }
 
     @Test
@@ -54,7 +72,7 @@ class CapsuleSpecTest {
         assertEquals(126, CapsuleSpecMapper.idleWidth(CapsuleStyle.IPHONE, 22, 0))
         assertEquals(37, CapsuleSpecMapper.idleHeight(CapsuleStyle.IPHONE, 22, 0))
         assertEquals(158, CapsuleSpecMapper.idleWidth(CapsuleStyle.LARGE, 22, 0))
-        assertEquals(200, CapsuleSpecMapper.barWidth(CapsuleStyle.LARGE, 0, 412))
+        assertEquals(200, CapsuleSpecMapper.barWidth(CapsuleStyle.LARGE, 0, 412, 22))
     }
 
     @Test

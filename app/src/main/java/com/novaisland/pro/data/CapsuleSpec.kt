@@ -46,7 +46,11 @@ data class CapsuleSpec(
  */
 object CapsuleSpecMapper {
     const val MIN_BESIDE_HOLE_DP = 64
-    const val BAR_MAX_DP = 240
+    /** Space kept on each side for the clock and for the LTE/battery icons. */
+    const val STATUS_ICON_RESERVE_DP = 40
+    /** The resting capsule is a bar, not a disc: never narrower than three times its height. */
+    const val IDLE_MIN_WIDTH_DP = 90
+    const val DEFAULT_STATUS_BAR_DP = 30
     const val BAR_MIN_HEIGHT_DP = 30
     const val CARD_WIDTH_DP = 371
     const val CARD_HEIGHT_DP = 170
@@ -57,17 +61,18 @@ object CapsuleSpecMapper {
         cutoutDp: Int,
         customWidthDp: Int,
         customHeightDp: Int,
-        screenWidthDp: Int
+        screenWidthDp: Int,
+        statusBarHeightDp: Int = DEFAULT_STATUS_BAR_DP
     ): CapsuleMetrics {
         val idleWidth = idleWidth(style, cutoutDp, customWidthDp)
         val idleHeight = idleHeight(style, cutoutDp, customHeightDp)
-        val barWidth = barWidth(style, customWidthDp, screenWidthDp)
+        val barWidth = barWidth(style, customWidthDp, screenWidthDp, cutoutDp)
         val beside = ((barWidth - cutoutDp) / 2).coerceAtLeast(0)
         return CapsuleMetrics(
             idleWidthDp = idleWidth,
             idleHeightDp = idleHeight,
             barWidthDp = barWidth,
-            barHeightDp = maxOf(idleHeight, BAR_MIN_HEIGHT_DP),
+            barHeightDp = maxOf(idleHeight, statusBarHeightDp, BAR_MIN_HEIGHT_DP),
             cardWidthDp = minOf(CARD_WIDTH_DP, screenWidthDp - SCREEN_MARGIN_DP),
             cardHeightDp = CARD_HEIGHT_DP,
             besideHoleDp = beside,
@@ -139,7 +144,7 @@ object CapsuleSpecMapper {
         CapsuleStyle.IPHONE -> 126
         CapsuleStyle.LARGE -> 158
         CapsuleStyle.CUSTOM -> customDp.coerceIn(24, 320)
-        else -> maxOf(cutoutDp + 14, 30)
+        else -> maxOf(cutoutDp + 14, IDLE_MIN_WIDTH_DP)
     }
 
     fun idleHeight(style: String, cutoutDp: Int, customDp: Int): Int = when (style) {
@@ -150,13 +155,19 @@ object CapsuleSpecMapper {
         else -> maxOf(cutoutDp + 8, 20)
     }
 
-    fun barWidth(style: String, customDp: Int, screenWidthDp: Int): Int {
-        val available = screenWidthDp - SCREEN_MARGIN_DP
+    /**
+     * The bar spans exactly the gap between the two status bar clusters: the clock on one side and
+     * the LTE/battery icons on the other. It is never narrower than the hole plus two usable halves,
+     * so a notification can always be split around the camera.
+     */
+    fun barWidth(style: String, customDp: Int, screenWidthDp: Int, cutoutDp: Int): Int {
+        val betweenIcons = screenWidthDp - 2 * STATUS_ICON_RESERVE_DP
         val wanted = when (style) {
             CapsuleStyle.LARGE -> 200
             CapsuleStyle.CUSTOM -> customDp.coerceIn(120, 340)
-            else -> BAR_MAX_DP
+            else -> betweenIcons
         }
-        return minOf(wanted, available)
+        val minimum = cutoutDp + 2 * MIN_BESIDE_HOLE_DP
+        return minOf(maxOf(wanted, minimum), screenWidthDp - SCREEN_MARGIN_DP)
     }
 }

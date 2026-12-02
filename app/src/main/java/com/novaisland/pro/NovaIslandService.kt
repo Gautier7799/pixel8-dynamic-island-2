@@ -197,6 +197,7 @@ data class IslandAction(val title: String, val intent: PendingIntent)
 private const val KEY_QUEUE_SNAPSHOT = "island_queue_snapshot"
 private const val KEYLINE_ALPHA = 0.28f
 private const val BUBBLE_SCALE = 1.45f
+private const val SECOND_ACTIVITY_DP = 36
 
 private val ClockFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
@@ -330,6 +331,16 @@ fun NovaIslandContent(
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val maxWidth = configuration.screenWidthDp.dp - 24.dp
 
+    val localContext = LocalContext.current
+    // The bar is sized against the real status bar, so it never covers the clock or the LTE icons.
+    val statusBarDp = remember(localContext) {
+        val id = localContext.resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (id > 0) {
+            (localContext.resources.getDimensionPixelSize(id) / localContext.resources.displayMetrics.density).toInt()
+        } else {
+            CapsuleSpecMapper.DEFAULT_STATUS_BAR_DP
+        }
+    }
     // Every dimension comes from CapsuleSpecMapper: presets, bar, card and the rule that a bar too
     // narrow to split around the hole falls back to the minimal presentation.
     val capsuleMetrics = remember(
@@ -337,14 +348,16 @@ fun NovaIslandContent(
         settings.widthDp,
         settings.heightDp,
         cutoutDp,
-        configuration.screenWidthDp
+        configuration.screenWidthDp,
+        statusBarDp
     ) {
         CapsuleSpecMapper.metrics(
             style = settings.capsuleStyle,
             cutoutDp = cutoutDp,
             customWidthDp = settings.widthDp,
             customHeightDp = settings.heightDp,
-            screenWidthDp = configuration.screenWidthDp
+            screenWidthDp = configuration.screenWidthDp,
+            statusBarHeightDp = statusBarDp
         )
     }
     val idleSpec = CapsuleSpecMapper.spec(CapsuleMoment.IDLE, capsuleMetrics)
@@ -352,9 +365,14 @@ fun NovaIslandContent(
     val expandedSpec = CapsuleSpecMapper.spec(CapsuleMoment.EXPANDED, capsuleMetrics)
     val minimalOnly = compactSpec.minimalOnly
 
+    val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
+    val secondActivityShown = secondary != null && settings.showSecondActivity && !expanded
+
     val tinyWidth = idleSpec.widthDp.dp.coerceAtMost(maxWidth)
     val tinyHeight = idleSpec.heightDp.dp
-    val barWidth = compactSpec.widthDp.dp
+    // The detached dot sits inside the same clock-to-LTE span as the bar, so the two never push the
+    // bar over the status bar icons.
+    val barWidth = (compactSpec.widthDp - if (secondActivityShown) SECOND_ACTIVITY_DP else 0).dp
     val barHeight = compactSpec.heightDp.dp
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
@@ -367,10 +385,8 @@ fun NovaIslandContent(
     val expandedWidth = expandedSpec.widthDp.dp
     val expandedHeight = expandedSpec.heightDp.dp
 
-    val expanded = mode == IslandMode.EVENT_EXPANDED && !isLandscape
     // idle/glow = thin capsule on the camera hole, compact = wide notification bar, expanded = card
     // Respect the system "remove animations" accessibility setting.
-    val localContext = LocalContext.current
     val animationsEnabled = remember(localContext) {
         android.provider.Settings.Global.getFloat(
             localContext.contentResolver,
@@ -572,7 +588,7 @@ fun NovaIslandContent(
 
         // Second activity, the detached minimal dot iOS shows next to the island. It scales down
         // from the pill's size, so the eye reads it as leaving the island rather than popping in.
-        val bubbleEvent = secondary?.takeIf { settings.showSecondActivity && !expanded }
+        val bubbleEvent = secondary?.takeIf { secondActivityShown }
         AnimatedVisibility(
             visible = bubbleEvent != null,
             enter = fadeIn(animationSpec = tween(if (animationsEnabled) 140 else 0)) +
