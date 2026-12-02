@@ -104,6 +104,7 @@ import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandSettingsStore
+import com.novaisland.pro.data.IslandWidget
 import com.novaisland.pro.data.EventDurations
 import com.novaisland.pro.data.SystemEvent
 import com.novaisland.pro.notifications.TestNotifier
@@ -1040,6 +1041,28 @@ fun BehaviorsScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
             SliderRow("Repli automatique", settings.collapseSeconds.toFloat(), 2f, 15f) {
                 onSettingsChanged(settings.copy(collapseSeconds = it.toInt()))
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+            Text(tr("Widgets de l'île"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(
+                tr("Petites informations affichées de part et d'autre de la caméra quand l'île est au repos"),
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+            IslandWidget.values().forEach { widget ->
+                ToggleRow(
+                    widget.label,
+                    widget.hint,
+                    settings.widgets.contains(widget.key)
+                ) {
+                    onSettingsChanged(
+                        settings.copy(
+                            widgets = if (it) settings.widgets + widget.key
+                            else settings.widgets - widget.key
+                        )
+                    )
+                }
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
             Text(tr("Durée par activité"), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
