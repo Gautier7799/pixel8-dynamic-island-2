@@ -1520,6 +1520,13 @@ class NovaIslandService : AccessibilityService() {
         val settings = settingsState.value
         val density = resources.displayMetrics.density
         val rect = readCutoutRect()
+        if (rect != null) {
+            // Once attached, prefer the exact insets-derived cutout width for Compose sizing too.
+            val liveCutoutWidthDp = (rect.width() / density).toInt()
+            if (cutoutDpState.value != liveCutoutWidthDp) {
+                cutoutDpState.value = liveCutoutWidthDp
+            }
+        }
         if (settings.autoAlign && rect != null) {
             val cutoutWidthDp = (rect.width() / density).toInt()
             val capsuleHeightDp = capsuleHeight(
