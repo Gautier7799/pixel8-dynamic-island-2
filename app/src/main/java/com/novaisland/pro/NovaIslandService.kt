@@ -1424,13 +1424,20 @@ class NovaIslandService : AccessibilityService() {
         val density = resources.displayMetrics.density
         val rect = readCutoutRect()
         if (settings.autoAlign && rect != null) {
+            val cutoutWidthDp = (rect.width() / density).toInt()
+            val capsuleHeightDp = capsuleHeight(
+                settings.capsuleStyle,
+                cutoutWidthDp,
+                settings.heightDp
+            ).value
             val geometry = PixelGeometry.fromCutout(
                 left = rect.left,
                 top = rect.top,
                 right = rect.right,
                 bottom = rect.bottom,
                 screenWidthPx = resources.displayMetrics.widthPixels,
-                density = density
+                density = density,
+                capsuleHeightDp = capsuleHeightDp
             )
             params.x = (geometry.xDp * density).toInt()
             params.y = (geometry.yDp * density).toInt()
