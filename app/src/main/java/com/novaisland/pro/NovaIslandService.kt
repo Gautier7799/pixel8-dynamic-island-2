@@ -48,6 +48,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +61,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,12 +93,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -936,27 +942,7 @@ private fun CapsuleBody(
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 suggestions.take(3).forEach { (pkg, label) ->
-                                    Box(
-                                        modifier = Modifier
-                                            .height(30.dp)
-                                            .clip(RoundedCornerShape(15.dp))
-                                            .background(Color.White.copy(alpha = 0.10f))
-                                            .combinedClickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = { onOpenPackage(pkg) }
-                                            )
-                                            .padding(horizontal = 12.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            label,
-                                            color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
-                                            fontSize = 11.5.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    ChipButton(label) { onOpenPackage(pkg) }
                                 }
                             }
                         }
@@ -970,72 +956,16 @@ private fun CapsuleBody(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (settings.enableReply && event.replyInputs != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .height(32.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(accent.copy(alpha = 0.18f))
-                                        .combinedClickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = onReply
-                                        )
-                                        .padding(horizontal = 14.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        tr("Répondre"),
-                                        color = accent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
+                                PillButton(tr("Répondre"), accent, onReply)
+                                Spacer(Modifier.width(4.dp))
                                 Spacer(Modifier.width(8.dp))
                             }
                                 event.actions.take(2).forEach { action ->
-                                    Box(
-                                        modifier = Modifier
-                                            .height(32.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(accent.copy(alpha = 0.18f))
-                                            .combinedClickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = { runCatching { action.intent.send() } }
-                                            )
-                                            .padding(horizontal = 14.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            action.title,
-                                            color = accent,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    PillButton(action.title, accent) { runCatching { action.intent.send() } }
+                                    Spacer(Modifier.width(4.dp))
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                Box(
-                                    modifier = Modifier
-                                        .height(32.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(accent.copy(alpha = 0.18f))
-                                        .combinedClickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = onOpenApp
-                                        )
-                                        .padding(horizontal = 14.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.OpenInNew, null, tint = accent, modifier = Modifier.size(13.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(tr("Ouvrir"), color = accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
+                                PillButton(tr("Ouvrir"), accent, onOpenApp, icon = Icons.Rounded.OpenInNew)
                         }
                         Spacer(Modifier.width(8.dp))
                         if (activityCount > 1) {
@@ -1066,22 +996,117 @@ private fun CapsuleBody(
             }    }
 }
 
+/**
+ * One press model for every control in the card: a 44 dp touch target around a smaller visual, a
+ * quick scale-down and a brighter fill while the finger is down, and a light haptic tick on release.
+ * A bare combinedClickable with no indication reads as "the tap was ignored".
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MediaIconButton(icon: ImageVector, size: Dp, onClick: () -> Unit) {
+private fun Pressable(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (pressed: Boolean) -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 900f),
+        label = "press"
+    )
+    val haptics = LocalHapticFeedback.current
     Box(
-        modifier = Modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.10f))
+        modifier = modifier
+            .heightIn(min = 44.dp)
+            .widthIn(min = 44.dp)
             .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interaction,
                 indication = null,
-                onClick = onClick
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.52f))
+        Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
+            content(pressed)
+        }
+    }
+}
+
+/** The rounded accent pill used for reply, notification actions and Ouvrir. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PillButton(
+    label: String,
+    accent: Color,
+    onClick: () -> Unit,
+    icon: ImageVector? = null
+) {
+    Pressable(onClick = onClick) { pressed ->
+        Row(
+            modifier = Modifier
+                .height(34.dp)
+                .clip(RoundedCornerShape(17.dp))
+                .background(accent.copy(alpha = if (pressed) 0.34f else 0.18f))
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(
+                text = label,
+                color = accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** A neutral chip, used for the recent-app suggestions. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChipButton(label: String, onClick: () -> Unit) {
+    Pressable(onClick = onClick) { pressed ->
+        Box(
+            modifier = Modifier
+                .height(30.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(Color.White.copy(alpha = if (pressed) 0.22f else 0.10f))
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                color = Color.White.copy(alpha = Metrics.BODY_ALPHA),
+                fontSize = 11.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MediaIconButton(icon: ImageVector, size: Dp, onClick: () -> Unit) {
+    Pressable(onClick = onClick) { pressed ->
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = if (pressed) 0.24f else 0.10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * 0.52f))
+        }
     }
 }
 
