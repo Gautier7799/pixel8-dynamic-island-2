@@ -1485,16 +1485,26 @@ class NovaIslandService : AccessibilityService() {
         )
     }
 
-    /** Width of the camera hole in dp, so the AUTO capsule can hug it on devices like the Pixel 8. */
-    /** The punch hole, in screen pixels, so the capsule can be placed on it instead of guessed. */
+    /** Read the live cutout from the attached overlay first, then use the display fallback. */
     private fun readCutoutRect(): Rect? = runCatching {
-        @Suppress("DEPRECATION")
-        val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            windowManager.defaultDisplay.cutout
+        val attachedCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            ::composeView.isInitialized
+        ) {
+            composeView.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull()
         } else {
             null
         }
-        cutout?.boundingRects?.firstOrNull()
+        if (attachedCutout != null) {
+            Rect(attachedCutout)
+        } else {
+            @Suppress("DEPRECATION")
+            val displayCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                windowManager.defaultDisplay.cutout
+            } else {
+                null
+            }
+            displayCutout?.boundingRects?.firstOrNull()?.let(::Rect)
+        }
     }.getOrNull()
 
     private fun readCutoutWidthDp(): Int {
@@ -1550,7 +1560,8 @@ class NovaIslandService : AccessibilityService() {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                // Keep the overlay inside the physical display bounds; cutout access is
+                // still explicitly allowed by LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES.
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
