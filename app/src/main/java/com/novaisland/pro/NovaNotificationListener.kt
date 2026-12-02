@@ -38,7 +38,9 @@ class NovaNotificationListener : NotificationListenerService() {
         super.onCreate()
         val filter = IntentFilter("com.novaisland.pro.CANCEL_NOTIFICATION")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(cancelReceiver, filter, Context.RECEIVER_EXPORTED)
+            // An exported receiver let any app dismiss arbitrary notifications through
+            // cancelNotification(key).
+            registerReceiver(cancelReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(cancelReceiver, filter)
         }

@@ -1317,7 +1317,9 @@ class NovaIslandService : AccessibilityService() {
             addAction("com.novaisland.pro.REFRESH")
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(eventReceiver, filter, Context.RECEIVER_EXPORTED)
+            // Only this app sends these events; exporting them let any installed app
+            // inject island content or clear it.
+            registerReceiver(eventReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(eventReceiver, filter)
         }
