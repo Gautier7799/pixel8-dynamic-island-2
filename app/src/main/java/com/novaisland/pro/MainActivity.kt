@@ -291,10 +291,17 @@ private fun Header(running: Boolean) {
         }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(tr("NOVA ISLAND"), fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
+            Text(
+                tr("NOVA ISLAND"),
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1
+            )
             Text(
                 if (running) "Island actif" else "Configuration requise",
-                fontSize = 12.5.sp,
+                fontSize = 11.5.sp,
+                maxLines = 1,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -376,22 +383,23 @@ fun StudioScreen(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             shape = RoundedCornerShape(24.dp)
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        modifier = Modifier.size(44.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(14.dp)),
+                        modifier = Modifier.size(40.dp)
+                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(13.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Rounded.FlashOn, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
-                    Spacer(Modifier.width(14.dp))
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(tr("Smart Island"), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(tr("Smart Island"), fontWeight = FontWeight.Bold, fontSize = 15.sp, maxLines = 1)
                         Text(
                             if (accessibilityOn && notificationsOn) "Toutes les permissions sont accordées"
-                            else "Accordez les permissions pour démarrer",
-                            fontSize = 12.5.sp,
+                            else "Autorisations nécessaires",
+                            fontSize = 11.5.sp,
+                            maxLines = 2,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -407,11 +415,11 @@ fun StudioScreen(
                     )
                 }
                 if (!accessibilityOn || !notificationsOn) {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                     PermissionRow("Service d'accessibilité", accessibilityOn) {
                         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
                     PermissionRow("Accès aux notifications", notificationsOn) {
                         context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
                     }
