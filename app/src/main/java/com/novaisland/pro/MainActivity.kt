@@ -27,6 +27,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Call
@@ -243,6 +245,7 @@ fun MainScreen(
                             else -> SettingsScreen(
                                 accessibilityOn = accessibilityOn,
                                 notificationsOn = notificationsOn,
+                                batteryOk = batteryOk,
                                 settings = settings,
                                 onSettingsChanged = onSettingsChanged,
                                 onOpen = { subScreen = it }
@@ -835,99 +838,253 @@ private fun PresetChip(label: String, settings: IslandSettings, apply: (IslandSe
 fun SettingsScreen(
     accessibilityOn: Boolean,
     notificationsOn: Boolean,
+    batteryOk: Boolean,
     settings: IslandSettings,
     onSettingsChanged: (IslandSettings) -> Unit,
     onOpen: (SubScreen) -> Unit
 ) {
     val context = LocalContext.current
+    val granted = listOf(accessibilityOn, notificationsOn, batteryOk).count { it }
+    val active = accessibilityOn && notificationsOn
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
-        ProDynamicIslandLogo(
-            modifier = Modifier
-                .padding(top = 18.dp)
-                .size(92.dp)
-                .align(Alignment.CenterHorizontally)
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(tr("Réglages"), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
-        Text(tr("Tout est stocké sur votre appareil"),
-            fontSize = 12.5.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 18.dp)
-        )
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ProDynamicIslandLogo(modifier = Modifier.size(44.dp))
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(tr("Réglages"), fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                Text(
+                    tr("Tout est stocké sur votre appareil"),
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
 
-        SectionLabel("Apparence")
-        SettingRow(Icons.Rounded.Palette, "Couleurs, opacité et forme", "Material You et palette de l'île") {
-            onOpen(SubScreen.APPEARANCE)
-        }
-        SettingRow(Icons.Rounded.Notifications, "Historique des notifications", "Conservé localement, jamais envoyé") {
-            onOpen(SubScreen.HISTORY)
-        }
-        SettingRow(
-            Icons.Rounded.Apps,
-            "Applications autorisées",
-            "Choisissez ce qui a le droit d'apparaître dans la capsule"
+        Spacer(Modifier.height(20.dp))
+        // The three permissions are rows here, not a single door into a system screen: a missing one
+        // shows what it blocks and opens its own page.
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            onOpen(SubScreen.APPS)
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                CircleShape
+                            )
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            tr(if (active) "L'île est active" else "L'île est en pause"),
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "$granted / 3",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        tr(if (granted == 3) "Tout est accordé" else "Action requise"),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (granted == 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+                GroupDivider(startDp = 18)
+                PermissionItem(
+                    Icons.Rounded.Accessibility,
+                    "Service d'accessibilité",
+                    "Lit l'état du système et dessine la capsule",
+                    accessibilityOn
+                ) { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                GroupDivider(startDp = 52)
+                PermissionItem(
+                    Icons.Rounded.NotificationsActive,
+                    "Accès aux notifications",
+                    "Nécessaire pour afficher un événement dans l'île",
+                    notificationsOn
+                ) {
+                    context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                }
+                GroupDivider(startDp = 52)
+                PermissionItem(
+                    Icons.Rounded.BatteryChargingFull,
+                    "Optimisation de la batterie",
+                    "Sans elle, Android peut arrêter la capsule",
+                    batteryOk
+                ) {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                    )
+                }
+            }
         }
 
-        Spacer(Modifier.height(18.dp))
-        SectionLabel("Comportement")
-        SettingRow(Icons.Rounded.Swipe, "Gestes et temporisation", "Balayages, expansion automatique") {
-            onOpen(SubScreen.BEHAVIORS)
-        }
-        SettingRow(
-            Icons.Rounded.Security,
-            "Permissions système",
-            if (accessibilityOn && notificationsOn) "Tout est accordé" else "Action requise"
-        ) {
-            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        SettingsSection("Apparence") {
+            SettingRow(Icons.Rounded.Palette, "Couleurs, opacité et forme", "Material You et palette de l'île") {
+                onOpen(SubScreen.APPEARANCE)
+            }
+            GroupDivider(startDp = 68)
+            SettingRow(Icons.Rounded.Notifications, "Historique des notifications", "Conservé localement, jamais envoyé") {
+                onOpen(SubScreen.HISTORY)
+            }
+            GroupDivider(startDp = 68)
+            SettingRow(
+                Icons.Rounded.Apps,
+                "Applications autorisées",
+                "Choisissez ce qui a le droit d'apparaître dans la capsule"
+            ) {
+                onOpen(SubScreen.APPS)
+            }
         }
 
-        Spacer(Modifier.height(18.dp))
-        SectionLabel("À propos")
-        SettingRow(Icons.Rounded.Info, "NOVA ISLAND Pro", "Version 3.1 • Material You") {
-            onOpen(SubScreen.ABOUT)
+        SettingsSection("Comportement") {
+            SettingRow(Icons.Rounded.Swipe, "Gestes et temporisation", "Balayages, expansion automatique") {
+                onOpen(SubScreen.BEHAVIORS)
+            }
+            GroupDivider(startDp = 68)
+            SettingRow(Icons.Rounded.Security, "Confidentialité", "Masquage des contenus sensibles") {
+                onOpen(SubScreen.APPEARANCE)
+            }
         }
-        Spacer(Modifier.height(32.dp))
+
+        SettingsSection("À propos") {
+            SettingRow(Icons.Rounded.Info, "NOVA ISLAND Pro", "Version 3.1 • Material You") {
+                onOpen(SubScreen.ABOUT)
+            }
+        }
+        Spacer(Modifier.height(28.dp))
     }
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(
-        text.uppercase(Locale.getDefault()),
+        text = tr(title).uppercase(Locale.getDefault()),
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        letterSpacing = 1.1.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 26.dp, bottom = 8.dp)
+    )
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(26.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(vertical = 4.dp), content = content)
+    }
+}
+
+@Composable
+private fun GroupDivider(startDp: Int) {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = startDp.dp, end = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     )
 }
 
 @Composable
-private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clickable { onClick() }
+private fun PermissionItem(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    granted: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 18.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(38.dp)
-                    .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(19.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(tr(subtitle), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(
+            icon,
+            null,
+            tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr(title), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                tr(subtitle),
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
+            )
         }
+        Spacer(Modifier.width(10.dp))
+        val accent = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        Surface(color = accent.copy(alpha = 0.14f), shape = RoundedCornerShape(50)) {
+            Text(
+                tr(if (granted) "Accordé" else "Requis"),
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(13.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(
+                tr(subtitle),
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2
+            )
+        }
+        Icon(
+            Icons.Rounded.ChevronRight,
+            null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
