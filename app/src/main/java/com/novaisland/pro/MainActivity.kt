@@ -749,7 +749,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
 
         Spacer(Modifier.height(24.dp))
         Text(tr("Capsule"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(tr("« Encoche » épouse la caméra frontale — le format conseillé sur Pixel 8"),
+        Text(tr("« iPhone » reproduit l'île de référence : 126 × 37, du cadran jusqu'à la LTE"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

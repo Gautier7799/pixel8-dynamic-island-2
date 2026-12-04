@@ -66,6 +66,9 @@ data class IslandSettings(
         const val KEY_COLLAPSE_SECONDS = "collapse_seconds"
         const val KEY_SHOW_ICON = "show_app_icon"
         const val KEY_CAPSULE_STYLE = "capsule_style"
+
+        /** One-shot: installs that never picked a style move from the 90x30 pill to the 126x37 one. */
+        const val KEY_STYLE_IPHONE = "style_iphone_default"
         const val KEY_GLOW_ENABLED = "glow_enabled"
         const val KEY_GLOW_INTENSITY = "glow_intensity"
         const val KEY_DISCRETE = "discrete_mode"
@@ -127,7 +130,38 @@ object IslandSettingsStore {
     fun diagnostics(context: Context): SharedPreferences =
         context.getSharedPreferences(DIAGNOSTICS_FILE, Context.MODE_PRIVATE)
 
-    fun load(prefs: SharedPreferences): IslandSettings = IslandSettings(
+    fun load(prefs: SharedPreferences): IslandSettings {
+        val stored = prefs.getString(IslandSettings.KEY_CAPSULE_STYLE, null)
+        val style = migratedStyle(prefs, stored)
+        return read(prefs, style)
+    }
+
+    /**
+     * The reference island is 126 x 37. "Encoche" is 90 x 30 and does not read as one, so an install
+     * that still carries the old default is moved once; an explicit choice is never overwritten.
+     */
+    private fun migratedStyle(prefs: SharedPreferences, stored: String?): String {
+        val done = prefs.getBoolean(IslandSettings.KEY_STYLE_IPHONE, false)
+        val style = migrateStyle(stored, done)
+        if (!done) {
+            runCatching {
+                prefs.edit()
+                    .putBoolean(IslandSettings.KEY_STYLE_IPHONE, true)
+                    .putString(IslandSettings.KEY_CAPSULE_STYLE, style)
+                    .apply()
+            }
+        }
+        return style
+    }
+
+    /** An explicit style is kept; the old untouched default moves to the reference pill once. */
+    fun migrateStyle(stored: String?, alreadyMigrated: Boolean): String = when {
+        alreadyMigrated -> stored ?: CapsuleStyle.IPHONE
+        stored == null || stored == CapsuleStyle.AUTO -> CapsuleStyle.IPHONE
+        else -> stored
+    }
+
+    private fun read(prefs: SharedPreferences, capsuleStyle: String): IslandSettings = IslandSettings(
         widthDp = prefs.getInt(IslandSettings.KEY_WIDTH, 126),
         heightDp = prefs.getInt(IslandSettings.KEY_HEIGHT, 37),
         posXDp = prefs.getInt(IslandSettings.KEY_POS_X, 0),
@@ -142,7 +176,7 @@ object IslandSettingsStore {
         swipeDownToExpand = prefs.getBoolean(IslandSettings.KEY_SWIPE_DOWN, true),
         collapseSeconds = prefs.getInt(IslandSettings.KEY_COLLAPSE_SECONDS, 6),
         showAppIcon = prefs.getBoolean(IslandSettings.KEY_SHOW_ICON, true),
-        capsuleStyle = prefs.getString(IslandSettings.KEY_CAPSULE_STYLE, CapsuleStyle.AUTO) ?: CapsuleStyle.AUTO,
+        capsuleStyle = capsuleStyle,
         glowEnabled = prefs.getBoolean(IslandSettings.KEY_GLOW_ENABLED, true),
         glowIntensity = prefs.getFloat(IslandSettings.KEY_GLOW_INTENSITY, 0.65f),
         discreteMode = prefs.getBoolean(IslandSettings.KEY_DISCRETE, false),
