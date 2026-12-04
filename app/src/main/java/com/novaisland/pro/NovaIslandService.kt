@@ -729,29 +729,23 @@ private fun CapsuleBody(
                         )
                     }
                 } else {
-                    // Widgets sit on both sides of the camera hole, which stays free in the middle.
-                    val half = (idleWidgets.size + 1) / 2
+                    // Keep secondary indicators on the left: the right status-icon cluster
+                    // is already dense on Pixel devices. The camera opening remains unobstructed.
                     Row(
                         modifier = Modifier.fillMaxSize().padding(horizontal = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                            modifier = Modifier.weight(0.72f),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.Start),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (privacy.camera) WidgetBadge("📷")
                             if (privacy.microphone) WidgetBadge("🎤")
-                            idleWidgets.take(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
+                            idleWidgets.forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
                         }
                         Spacer(Modifier.width(cutoutWidth))
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.Start),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            idleWidgets.drop(half).forEach { WidgetBadge(it, widgetValues[it].orEmpty()) }
-                        }
+                        Spacer(Modifier.weight(0.28f))
                     }
                 }
             }
