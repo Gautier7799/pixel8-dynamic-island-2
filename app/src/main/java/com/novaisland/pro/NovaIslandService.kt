@@ -555,7 +555,7 @@ fun NovaIslandContent(
                         .size(compactHeight)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = settings.opacity.coerceIn(0.35f, 1f)))
-                        .border(0.5.dp, Color.White.copy(alpha = 0.08f), CircleShape)
+                        .border(0.5.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         .combinedClickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -676,6 +676,17 @@ fun NovaIslandContent(
                 compactAlpha = compactAlpha,
                 widgetValues = widgetValues,
                 privacy = privacy
+            )
+            // Glass: a soft highlight along the top edge, the way the reference capsule catches light.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.White.copy(alpha = 0.10f),
+                            0.38f to Color.Transparent
+                        )
+                    )
             )
 
         }
@@ -934,7 +945,7 @@ private fun CapsuleBody(
                                     Text(
                                         text = formatRemaining(remaining ?: 0L),
                                         color = Color.White,
-                                        fontSize = 26.sp,
+                                        fontSize = 34.sp,
                                         fontWeight = FontWeight.Light,
                                         letterSpacing = (-0.5).sp
                                     )
@@ -1846,7 +1857,11 @@ class NovaIslandService : AccessibilityService() {
                     mode = islandModeState.value,
                     event = currentEvent,
                     settings = currentSettings,
-                    accent = MaterialTheme.colorScheme.primary,
+                    accent = if (currentSettings.accentColor != 0) {
+                        Color(currentSettings.accentColor)
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     cutoutDp = cutoutDpState.value,
                     secondary = secondaryEvent,
                     onDismiss = {
