@@ -842,7 +842,15 @@ private fun CapsuleBody(
             Box(modifier = Modifier.fillMaxSize().alpha(expand.coerceIn(0f, 1f))) {
                 Column(modifier = Modifier.fillMaxSize().padding(Metrics.l)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IslandAppIcon(event, size = Metrics.iconLarge, radius = 10.dp)
+                        if (isMedia && media?.albumArt != null) {
+                            Image(
+                                bitmap = media.albumArt.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(9.dp))
+                            )
+                        } else {
+                            IslandAppIcon(event, size = Metrics.iconLarge, radius = 10.dp)
+                        }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -861,6 +869,10 @@ private fun CapsuleBody(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                        }
+                        if (isMedia) {
+                            AudioVisualizer(color = accent, barHeight = 13.dp)
+                            Spacer(Modifier.width(8.dp))
                         }
                         Box(
                             modifier = Modifier
@@ -1115,59 +1127,47 @@ private fun MediaExpanded(media: MediaSnapshot, accent: Color) {
         }
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        val art = media.albumArt
-        if (art != null) {
-            Image(
-                bitmap = art.asImageBitmap(),
-                contentDescription = null,
-                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
-            )
-        } else {
-            Box(
-                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp))
-                    .background(accent.copy(alpha = 0.20f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.MusicNote, null, tint = accent, modifier = Modifier.size(20.dp))
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            val played = formatRemaining(media.currentPosition())
-            val total = formatRemaining(media.durationMs)
+    val played = formatRemaining(media.currentPosition())
+    val total = formatRemaining(media.durationMs)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.18f))
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
+                    .fillMaxWidth(media.progressFraction())
+                    .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(media.progressFraction())
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(accent)
-                )
-            }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                "$played / $total",
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 10.sp
+                    .background(Color.White)
             )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(played, color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp)
+            Text(total, color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp)
         }
     }
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(6.dp))
 
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
         MediaIconButton(Icons.Rounded.SkipPrevious, 34.dp) { MediaSessionBridge.previous() }
+        Spacer(Modifier.width(24.dp))
         MediaIconButton(
             if (media.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             42.dp
         ) { MediaSessionBridge.togglePlayPause() }
+        Spacer(Modifier.width(24.dp))
         MediaIconButton(Icons.Rounded.SkipNext, 34.dp) { MediaSessionBridge.next() }
     }
 }
