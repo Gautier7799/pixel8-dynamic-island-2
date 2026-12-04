@@ -202,8 +202,9 @@ private fun formatRemaining(millis: Long): String {
 
 /** Compact capsule dimensions per preset; AUTO hugs the camera cutout of the device. */
 private fun capsuleWidth(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
-    // AUTO hugs the punch hole: a thin pill that covers the camera and nothing more.
-    CapsuleStyle.AUTO -> max(cutoutDp + 14, 30).dp
+    // AUTO forms a clearly horizontal Dynamic Island slot around the camera,
+    // rather than a near-circle that merely matches the punch-hole diameter.
+    CapsuleStyle.AUTO -> max(cutoutDp + 52, 68).dp
     CapsuleStyle.COMPACT -> 84.dp
     CapsuleStyle.IPHONE -> 126.dp
     CapsuleStyle.LARGE -> 158.dp
@@ -212,7 +213,8 @@ private fun capsuleWidth(style: String, cutoutDp: Int, customDp: Int): Dp = when
 }
 
 private fun capsuleHeight(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
-    CapsuleStyle.AUTO -> max(cutoutDp + 8, 20).dp
+    // Keep the slot low-profile; width carries the visual identity of the pill.
+    CapsuleStyle.AUTO -> max(cutoutDp + 8, 30).dp
     CapsuleStyle.COMPACT -> 26.dp
     CapsuleStyle.IPHONE -> 37.dp
     CapsuleStyle.LARGE -> 40.dp
