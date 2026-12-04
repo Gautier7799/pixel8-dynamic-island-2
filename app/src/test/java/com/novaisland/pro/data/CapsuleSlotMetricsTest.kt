@@ -10,8 +10,8 @@ class CapsuleSlotMetricsTest {
         val width = CapsuleSlotMetrics.barWidthDp(CapsuleStyle.AUTO, 126, 412, 22)
         assertEquals(324, width)
         val slots = CapsuleSlotMetrics.slots(width, 22)
-        assertEquals(143, slots.leadingWidthDp)
-        assertEquals(143, slots.trailingWidthDp)
+        assertEquals(206, slots.leadingWidthDp)
+        assertEquals(80, slots.trailingWidthDp)
         assertEquals(SlotContent.ICON_AND_TITLE, slots.leading)
         assertEquals(SlotContent.VALUE, slots.trailing)
     }
@@ -21,6 +21,8 @@ class CapsuleSlotMetricsTest {
         val width = CapsuleSlotMetrics.barWidthDp(CapsuleStyle.AUTO, 126, 260, 22)
         assertEquals(172, width)
         val slots = CapsuleSlotMetrics.slots(width, 22)
+        assertEquals(97, slots.leadingWidthDp)
+        assertEquals(37, slots.trailingWidthDp)
         assertEquals(SlotContent.ICON_ONLY, slots.leading)
         assertEquals(SlotContent.VALUE, slots.trailing)
     }
