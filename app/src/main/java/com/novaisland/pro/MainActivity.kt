@@ -938,6 +938,36 @@ fun SettingsScreen(
             }
         }
 
+        // The iOS model in one card: a live activity is either allowed, shown on the lock screen,
+        // allowed to leave a second bubble, or allowed to open itself.
+        SettingsSection("Activités en direct") {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                ToggleRow(
+                    "Activités en direct",
+                    "Afficher les notifications en cours dans l'île",
+                    settings.enabled
+                ) { onSettingsChanged(settings.copy(enabled = it)) }
+                GroupDivider(startDp = 0)
+                ToggleRow(
+                    "Afficher sur l'écran verrouillé",
+                    "L'activité reste visible quand le téléphone est verrouillé",
+                    !settings.hideOnLockScreen
+                ) { onSettingsChanged(settings.copy(hideOnLockScreen = !it)) }
+                GroupDivider(startDp = 0)
+                ToggleRow(
+                    "Deuxième activité",
+                    "Une bulle séparée pour la deuxième notification",
+                    settings.showSecondActivity
+                ) { onSettingsChanged(settings.copy(showSecondActivity = it)) }
+                GroupDivider(startDp = 0)
+                ToggleRow(
+                    "Ouverture automatique",
+                    "L'île s'ouvre seule quand une activité démarre",
+                    settings.autoExpand
+                ) { onSettingsChanged(settings.copy(autoExpand = it)) }
+            }
+        }
+
         SettingsSection("Apparence") {
             SettingRow(Icons.Rounded.Palette, "Couleurs, opacité et forme", "Material You et palette de l'île") {
                 onOpen(SubScreen.APPEARANCE)
