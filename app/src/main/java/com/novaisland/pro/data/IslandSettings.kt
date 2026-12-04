@@ -16,6 +16,8 @@ data class IslandSettings(
     val cornerDp: Int = 18,
     val opacity: Float = 1f,
     val dynamicColor: Boolean = true,
+    /** 0 keeps Material You; any other value is an explicit ARGB accent chosen in the swatches. */
+    val accentColor: Int = 0,
     val privacyMode: Boolean = false,
     val autoExpand: Boolean = false,
     val hideOnLockScreen: Boolean = true,
@@ -58,6 +60,7 @@ data class IslandSettings(
         const val KEY_CORNER = "corner"
         const val KEY_OPACITY = "opacity"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_ACCENT = "accent_color"
         const val KEY_PRIVACY = "privacy_mode"
         const val KEY_AUTO_EXPAND = "auto_expand"
         const val KEY_HIDE_LOCK = "hide_on_lock"
@@ -169,6 +172,7 @@ object IslandSettingsStore {
         cornerDp = prefs.getInt(IslandSettings.KEY_CORNER, 18),
         opacity = prefs.getFloat(IslandSettings.KEY_OPACITY, 1f),
         dynamicColor = prefs.getBoolean(IslandSettings.KEY_DYNAMIC_COLOR, true),
+        accentColor = prefs.getInt(IslandSettings.KEY_ACCENT, 0),
         privacyMode = prefs.getBoolean(IslandSettings.KEY_PRIVACY, false),
         autoExpand = prefs.getBoolean(IslandSettings.KEY_AUTO_EXPAND, false),
         hideOnLockScreen = prefs.getBoolean(IslandSettings.KEY_HIDE_LOCK, true),
@@ -209,6 +213,7 @@ object IslandSettingsStore {
         putInt(IslandSettings.KEY_CORNER, settings.cornerDp)
         putFloat(IslandSettings.KEY_OPACITY, settings.opacity)
         putBoolean(IslandSettings.KEY_DYNAMIC_COLOR, settings.dynamicColor)
+        putInt(IslandSettings.KEY_ACCENT, settings.accentColor)
         putBoolean(IslandSettings.KEY_PRIVACY, settings.privacyMode)
         putBoolean(IslandSettings.KEY_AUTO_EXPAND, settings.autoExpand)
         putBoolean(IslandSettings.KEY_HIDE_LOCK, settings.hideOnLockScreen)

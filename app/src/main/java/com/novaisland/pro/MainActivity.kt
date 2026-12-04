@@ -49,7 +49,10 @@ import androidx.compose.material.icons.rounded.Accessibility
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Timer
@@ -83,6 +86,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -95,7 +99,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -177,7 +183,7 @@ private fun appIconBitmap(context: Context): Bitmap {
     return bitmap
 }
 
-enum class SubScreen { NONE, APPEARANCE, BEHAVIORS, HISTORY, APPS, ABOUT }
+enum class SubScreen { NONE, APPEARANCE, BEHAVIORS, HISTORY, APPS, ABOUT, SEARCH }
 
 @Composable
 fun MainScreen(
@@ -268,6 +274,9 @@ fun MainScreen(
                 }
                 SubScreen.ABOUT -> SubHeader("À propos", { subScreen = SubScreen.NONE }) {
                     AboutScreen()
+                }
+                SubScreen.SEARCH -> SubHeader("Recherche", { subScreen = SubScreen.NONE }) {
+                    SearchScreen { subScreen = it }
                 }
             }
         }
@@ -714,14 +723,57 @@ private fun PermissionRow(label: String, granted: Boolean, onClick: () -> Unit) 
 
 @Composable
 fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -> Unit) {
+    var previewIndex by remember { mutableStateOf(0) }
+    val previewEvents = remember {
+        listOf(
+            IslandEvent(
+                type = "MSG", title = "Aperçu de l'île", text = tr("Message"),
+                icon = "💬", colorStr = "#2196F3", appLabel = "NOVA"
+            ),
+            IslandEvent(
+                type = "MEDIA", title = tr("Musique"), text = "Artiste",
+                icon = "🎵", colorStr = "#9C27B0", appLabel = "Musique"
+            ),
+            IslandEvent(
+                type = "CALL", title = tr("Appel entrant"), text = "Maman",
+                icon = "📞", colorStr = "#4CAF50", appLabel = "Téléphone", isCall = true
+            ),
+            IslandEvent(
+                type = "TIMER", title = tr("Minuteur"), text = tr("Minuteur"),
+                icon = "⏱", colorStr = "#FF9800", appLabel = "Horloge",
+                timerEnd = System.currentTimeMillis() + 192_000L
+            )
+        )
+    }
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
     ) {
-        Text(tr("Aperçu en direct"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Aperçu en direct"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(tr("Le rendu exact de l'île sur votre écran"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Message", "Musique", "Appel", "Minuteur").forEachIndexed { index, label ->
+                val selected = previewIndex == index
+                Surface(
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.clickable { previewIndex = index }
+                ) {
+                    Text(
+                        tr(label),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Box(
             modifier = Modifier.fillMaxWidth().height(190.dp)
@@ -732,14 +784,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
             Box(modifier = Modifier.padding(top = 16.dp)) {
                 NovaIslandContent(
                     mode = IslandMode.EVENT_COMPACT,
-                    event = IslandEvent(
-                        type = "MSG",
-                        title = "Aperçu de l'île",
-                        text = tr("Message"),
-                        icon = "💬",
-                        colorStr = "#2196F3",
-                        appLabel = "NOVA"
-                    ),
+                    event = previewEvents[previewIndex],
                     settings = settings,
                     accent = MaterialTheme.colorScheme.primary,
                     cutoutDp = 12,
@@ -752,7 +797,7 @@ fun LayoutScreen(settings: IslandSettings, onSettingsChanged: (IslandSettings) -
         }
 
         Spacer(Modifier.height(24.dp))
-        Text(tr("Capsule"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Capsule"), fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(tr("« iPhone » reproduit l'île de référence : 126 × 37, du cadran jusqu'à la LTE"),
             fontSize = 12.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -856,7 +901,7 @@ fun SettingsScreen(
             ProDynamicIslandLogo(modifier = Modifier.size(44.dp))
             Spacer(Modifier.width(14.dp))
             Column {
-                Text(tr("Réglages"), fontSize = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
+                Text(tr("Réglages"), fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
                 Text(
                     tr("Tout est stocké sur votre appareil"),
                     fontSize = 12.5.sp,
@@ -864,6 +909,9 @@ fun SettingsScreen(
                 )
             }
         }
+
+        Spacer(Modifier.height(16.dp))
+        SearchBar(onClick = { onOpen(SubScreen.SEARCH) })
 
         Spacer(Modifier.height(20.dp))
         // The three permissions are rows here, not a single door into a system screen: a missing one
@@ -1102,10 +1150,10 @@ private fun SettingRow(icon: ImageVector, title: String, subtitle: String, onCli
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text(
                 tr(subtitle),
-                fontSize = 11.5.sp,
+                fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2
             )
@@ -1126,6 +1174,8 @@ fun AppearanceScreen(settings: IslandSettings, onSettingsChanged: (IslandSetting
         shape = RoundedCornerShape(24.dp)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
+            AccentSwatches(settings, onSettingsChanged)
+            Spacer(Modifier.height(10.dp))
             SliderRow("Opacité", settings.opacity * 100f, 35f, 100f) {
                 onSettingsChanged(settings.copy(opacity = it / 100f))
             }
@@ -1573,14 +1623,208 @@ fun AboutScreen() {
 }
 
 @Composable
+private fun SearchBar(onClick: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().clickable { onClick() }
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.Search,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                tr("Rechercher un réglage"),
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private data class SearchEntry(val label: String, val section: String, val screen: SubScreen)
+
+private val SEARCH_ENTRIES = listOf(
+    SearchEntry("Couleurs, opacité et forme", "Apparence", SubScreen.APPEARANCE),
+    SearchEntry("Material You", "Apparence", SubScreen.APPEARANCE),
+    SearchEntry("Contour", "Apparence", SubScreen.APPEARANCE),
+    SearchEntry("Dégradé", "Apparence", SubScreen.APPEARANCE),
+    SearchEntry("Ombre", "Apparence", SubScreen.APPEARANCE),
+    SearchEntry("Flou derrière l'île", "Apparence", SubScreen.APPEARANCE),
+    SearchEntry("Gestes et temporisation", "Comportement", SubScreen.BEHAVIORS),
+    SearchEntry("Historique des notifications", "Apparence", SubScreen.HISTORY),
+    SearchEntry("Applications autorisées", "Apparence", SubScreen.APPS),
+    SearchEntry("Confidentialité", "Comportement", SubScreen.APPEARANCE),
+    SearchEntry("NOVA ISLAND Pro", "À propos", SubScreen.ABOUT)
+)
+
+@Composable
+private fun SearchScreen(onOpen: (SubScreen) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    val results = if (query.isBlank()) {
+        SEARCH_ENTRIES
+    } else {
+        SEARCH_ENTRIES.filter {
+            it.label.contains(query, ignoreCase = true) || it.section.contains(query, ignoreCase = true)
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(tr("Nom ou fonction"), fontSize = 14.sp) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, null) }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp)
+        )
+        Spacer(Modifier.height(14.dp))
+        if (results.isEmpty()) {
+            Text(
+                tr("Aucun résultat"),
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            results.forEach { entry ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .clickable { onOpen(entry.screen) }
+                ) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.primaryContainer,
+                                    RoundedCornerShape(11.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.Search,
+                                null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(tr(entry.label), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                tr(entry.section),
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val ACCENT_SWATCHES = listOf(
+    0xFFFFFFFF.toInt(), 0xFFC6C3F7.toInt(), 0xFF7C8CF8.toInt(), 0xFF2196F3.toInt(),
+    0xFF00BCD4.toInt(), 0xFF4CAF50.toInt(), 0xFFFFC107.toInt(), 0xFFFF9800.toInt(),
+    0xFFF44336.toInt(), 0xFFE91E63.toInt(), 0xFF9C27B0.toInt()
+)
+
+@Composable
+private fun AccentSwatches(settings: IslandSettings, onSettingsChanged: (IslandSettings) -> Unit) {
+    Column {
+        Text(tr("Couleur d'accent"), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+        Text(
+            tr("Material You suit le fond d'écran, une couleur fige l'île"),
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState())
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.sweepGradient(
+                            listOf(
+                                Color(0xFF7C8CF8), Color(0xFF4CAF50), Color(0xFFFFC107),
+                                Color(0xFFF44336), Color(0xFF7C8CF8)
+                            )
+                        )
+                    )
+                    .clickable { onSettingsChanged(settings.copy(accentColor = 0)) },
+                contentAlignment = Alignment.Center
+            ) {
+                if (settings.accentColor == 0) {
+                    Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+            ACCENT_SWATCHES.forEach { argb ->
+                val swatch = Color(argb)
+                val selected = settings.accentColor == argb
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(swatch)
+                        .border(
+                            if (selected) 2.dp else 1.dp,
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant,
+                            CircleShape
+                        )
+                        .clickable { onSettingsChanged(settings.copy(accentColor = argb)) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            null,
+                            tint = if (swatch.luminance() > 0.5f) Color.Black else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Text(tr(subtitle), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(tr(title), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(tr(subtitle), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
