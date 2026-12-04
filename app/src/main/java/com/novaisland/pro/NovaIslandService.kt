@@ -111,6 +111,9 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.novaisland.pro.data.CapsuleStyle
+import com.novaisland.pro.data.CapsuleSlotMetrics
+import com.novaisland.pro.data.CapsuleSlots
+import com.novaisland.pro.data.SlotContent
 import com.novaisland.pro.data.IslandSettings
 import com.novaisland.pro.data.IslandPriority
 import com.novaisland.pro.data.IslandQueue
@@ -409,11 +412,14 @@ fun NovaIslandContent(
 
     val tinyWidth = capsuleWidth(settings.capsuleStyle, cutoutDp, settings.widthDp).coerceAtMost(maxWidth)
     val tinyHeight = capsuleHeight(settings.capsuleStyle, cutoutDp, settings.heightDp)
-    val barWidth = when (settings.capsuleStyle) {
-        CapsuleStyle.LARGE -> 200.dp
-        CapsuleStyle.CUSTOM -> settings.widthDp.coerceIn(120, 340).dp
-        else -> minOf(240.dp, maxWidth)
-    }.coerceAtMost(maxWidth)
+    val barWidthDp = CapsuleSlotMetrics.barWidthDp(
+        style = settings.capsuleStyle,
+        customWidthDp = settings.widthDp,
+        screenWidthDp = configuration.screenWidthDp,
+        cutoutWidthDp = cutoutDp
+    )
+    val barWidth = barWidthDp.dp
+    val slots = CapsuleSlotMetrics.slots(barWidthDp, cutoutDp)
     val barHeight = maxOf(tinyHeight, 30.dp)
     val compactWidth = tinyWidth
     val compactHeight = tinyHeight
@@ -620,7 +626,8 @@ fun NovaIslandContent(
                 activityCount = activityCount,
                 suggestions = suggestions,
                 onOpenPackage = onOpenPackage,
-                cutoutWidth = compactWidth,
+                cutoutWidth = cutoutDp.dp,
+                slots = slots,
                 widgetValues = widgetValues,
                 privacy = privacy
             )
@@ -675,6 +682,7 @@ private fun CapsuleBody(
     suggestions: List<Pair<String, String>>,
     onOpenPackage: (String) -> Unit,
     cutoutWidth: Dp = 0.dp,
+    slots: CapsuleSlots,
     widgetValues: Map<IslandWidget, String> = emptyMap(),
     privacy: PrivacyState = PrivacyState()
 ) {
@@ -748,7 +756,7 @@ private fun CapsuleBody(
                 }
             }
 
-            // Compact: leading slot (icon + title) and trailing slot (value), iOS split style.
+            // Compact: measured leading/trailing slots keep the camera hole clear.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -759,16 +767,19 @@ private fun CapsuleBody(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Two halves that never meet: the camera hole keeps the middle of the bar.
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.width(slots.leadingWidthDp.dp).fillMaxHeight(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (settings.showAppIcon) {
-                            IslandAppIcon(event, size = compactHeight - 12.dp, radius = (compactHeight - 12.dp) / 2.6f)
-                            Spacer(Modifier.width(7.dp))
+                        if (settings.showAppIcon && slots.leading != SlotContent.NONE) {
+                            IslandAppIcon(
+                                event,
+                                size = compactHeight - 12.dp,
+                                radius = (compactHeight - 12.dp) / 2.6f
+                            )
+                            if (slots.leading == SlotContent.ICON_AND_TITLE) Spacer(Modifier.width(7.dp))
                         }
-                        Text(
+                        if (slots.leading == SlotContent.ICON_AND_TITLE) Text(
                             text = title,
                             color = Color.White,
                             fontSize = 12.sp,
@@ -781,48 +792,53 @@ private fun CapsuleBody(
                         )
                     }
                     Spacer(Modifier.width(cutoutWidth))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        when {
-                            event.progress != null || event.progressIndeterminate -> Text(
-                                if (event.progressIndeterminate) "…" else "${event.progress}%",
-                                color = event.color,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            event.timerEnd != null -> Text(
-                                formatRemaining(remaining ?: 0L),
-                                color = event.color,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            event.isCall -> Text(
-                                formatRemaining(callElapsed ?: 0L),
-                                color = event.color,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            event.type == "NAV" -> Text(
-                                text = event.text,
-                                color = event.color,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            event.type == "MUSIC" -> AudioVisualizer(color = event.color, barHeight = 11.dp)
-                            event.type == "BATTERY" -> Text(
-                                text = event.text,
-                                color = event.color,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            else -> Text(
-                                text = event.text,
-                                color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 11.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                    if (slots.trailing == SlotContent.VALUE && slots.trailingWidthDp > 0) {
+                        Box(
+                            modifier = Modifier.width(slots.trailingWidthDp.dp).fillMaxHeight(),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            when {
+                                event.progress != null || event.progressIndeterminate -> Text(
+                                    if (event.progressIndeterminate) "…" else "${event.progress}%",
+                                    color = event.color,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                event.timerEnd != null -> Text(
+                                    formatRemaining(remaining ?: 0L),
+                                    color = event.color,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                event.isCall -> Text(
+                                    formatRemaining(callElapsed ?: 0L),
+                                    color = event.color,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                event.type == "NAV" -> Text(
+                                    text = event.text,
+                                    color = event.color,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                event.type == "MUSIC" -> AudioVisualizer(color = event.color, barHeight = 11.dp)
+                                event.type == "BATTERY" -> Text(
+                                    text = event.text,
+                                    color = event.color,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                else -> Text(
+                                    text = event.text,
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
