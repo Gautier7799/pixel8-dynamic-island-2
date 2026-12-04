@@ -2,7 +2,19 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.novaisland.pro"
     compileSdk = 34
-    defaultConfig { applicationId = "com.novaisland.pro"; minSdk = 28; targetSdk = 34; versionCode = 21; versionName = "3.1.0" }
+    defaultConfig {
+        applicationId = "com.novaisland.pro"
+        minSdk = 28
+        targetSdk = 34
+        // Every published APK used to carry versionCode 21, so a new build looked identical to the
+        // old one and could not be told apart after installing. The CI run number makes each one
+        // strictly newer, and the number is shown in the app.
+        val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "21").toInt()
+        versionCode = build
+        versionName = "3.1.$build"
+        val sha = System.getenv("GITHUB_SHA")?.take(7) ?: "local"
+        buildConfigField("String", "GIT_SHA", "\"$sha\"")
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     signingConfigs {
@@ -31,7 +43,7 @@ android {
         }
     }
     testOptions { unitTests.isReturnDefaultValues = true }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.8" }
 }
 dependencies {

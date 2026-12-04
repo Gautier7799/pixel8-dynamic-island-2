@@ -103,6 +103,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import com.novaisland.pro.BuildConfig
 import com.novaisland.pro.data.AppFilter
 import com.novaisland.pro.data.CapsuleStyle
 import com.novaisland.pro.data.IslandSettings
@@ -997,7 +998,7 @@ fun SettingsScreen(
         }
 
         SettingsSection("À propos") {
-            SettingRow(Icons.Rounded.Info, "NOVA ISLAND Pro", "Version 3.1 • Material You") {
+            SettingRow(Icons.Rounded.Info, "NOVA ISLAND Pro", "Build ${BuildConfig.VERSION_NAME} · ${BuildConfig.GIT_SHA}") {
                 onOpen(SubScreen.ABOUT)
             }
         }
@@ -1553,7 +1554,7 @@ fun AboutScreen() {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(tr("NOVA ISLAND Pro"), fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Version 3.1 • Material You\nIsland dynamique fidèle à iOS, 100 % hors ligne.",
+                "Build ${BuildConfig.VERSION_NAME} · ${BuildConfig.GIT_SHA}\nIsland dynamique fidèle à iOS, 100 % hors ligne.",
                 fontSize = 12.5.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp)
