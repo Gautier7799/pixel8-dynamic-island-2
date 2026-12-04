@@ -272,24 +272,21 @@ fun MainScreen(
 @Composable
 private fun Header(running: Boolean) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            modifier = Modifier.size(46.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+            modifier = Modifier
+                .size(width = 48.dp, height = 34.dp)
+                .background(Color.Black, RoundedCornerShape(18.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier.size(26.dp).background(Color.Black, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(modifier = Modifier.size(3.5.dp).background(Color.White, CircleShape))
-                    Box(modifier = Modifier.size(3.5.dp).background(IslandGreen, CircleShape))
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(4.dp).background(Color.White, CircleShape))
+                Box(modifier = Modifier.size(4.dp).background(IslandGreen, CircleShape))
             }
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 tr("NOVA ISLAND"),
@@ -662,7 +659,7 @@ fun SimButton(item: SimItem, appIcon: Bitmap, modifier: Modifier = Modifier) {
                 Icon(item.icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Text(tr(item.label), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, maxLines = 2)
+            Text(tr(item.label), fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 2)
         }
     }
 }
@@ -696,7 +693,7 @@ private fun PermissionRow(label: String, granted: Boolean, onClick: () -> Unit) 
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().clickable(enabled = !granted) { onClick() }
     ) {
-        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (granted) Icons.Rounded.Shield else Icons.Rounded.WarningAmber,
                 null,
