@@ -46,7 +46,7 @@ data class IslandSettings(
     val hideInLandscape: Boolean = true,
     val silenceNotifications: Boolean = false,
     /** Off by default: blur behind a window that resizes every frame is expensive. */
-    val blurBehind: Boolean = false
+    val blurBehind: Boolean = true
 ) {
     companion object {
         const val FILE = "nova_prefs"
@@ -165,7 +165,7 @@ object IslandSettingsStore {
         autoAlign = prefs.getBoolean(IslandSettings.KEY_AUTO_ALIGN, true),
         hideInLandscape = prefs.getBoolean(IslandSettings.KEY_HIDE_LANDSCAPE, true),
         silenceNotifications = prefs.getBoolean(IslandSettings.KEY_SILENCE, false),
-        blurBehind = prefs.getBoolean(IslandSettings.KEY_BLUR_BEHIND, false)
+        blurBehind = prefs.getBoolean(IslandSettings.KEY_BLUR_BEHIND, true)
     )
 
     fun save(prefs: SharedPreferences, settings: IslandSettings) = prefs.edit {
