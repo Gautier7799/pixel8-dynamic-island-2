@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
@@ -63,6 +65,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -89,10 +92,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -107,6 +112,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
@@ -144,6 +150,7 @@ import com.novaisland.pro.data.MediaSnapshot
 import com.novaisland.pro.ui.Metrics
 import com.novaisland.pro.ui.NovaTheme
 import com.novaisland.pro.ui.tr
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -211,7 +218,21 @@ data class IslandAction(val title: String, val intent: PendingIntent)
 
 private const val KEY_QUEUE_SNAPSHOT = "island_queue_snapshot"
 private const val KEYLINE_ALPHA = 0.28f
-private const val BUBBLE_SCALE = 1.45f
+private const val BUBBLE_SCALE = 1.5f
+/** How far the island flinches when the bubble detaches, in dp. */
+private const val SHAKE_DP = 15f
+private const val META_BALL_BLUR_DP = 14f
+
+/** Keeps every pixel above the cutoff fully opaque and drops the rest: the gooey neck. */
+private const val META_BALL_AGSL = """
+uniform shader composable;
+uniform float cutoff;
+
+half4 main(float2 fragCoord) {
+    half4 color = composable.eval(fragCoord);
+    return half4(color.r, color.g, color.b, color.a > cutoff ? 1.0 : 0.0);
+}
+"""
 // Dot (30 dp) plus the gap and the slack that keeps it clear of the clock.
 private const val SECOND_ACTIVITY_DP = 44
 
@@ -490,10 +511,31 @@ fun NovaIslandContent(
     val stale = event.staleAt?.let { now >= it } ?: false
     val staleAlpha by animateFloatAsState(if (stale) 0.55f else 1f, tween(400), label = "stale")
 
+    // Second activity, the detached minimal dot iOS shows next to the island.
+    val bubbleEvent = secondary?.takeIf { secondActivityShown }
+    // The island flinches when the bubble leaves it, the same 15 dp the reference uses.
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(bubbleEvent != null) {
+        if (bubbleEvent != null && animationsEnabled) {
+            shake.animateTo(SHAKE_DP, tween(90))
+            shake.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 200f))
+        } else {
+            shake.snapTo(0f)
+        }
+    }
+    Box(Modifier.offset { IntOffset(shake.value.roundToInt(), 0) }) {
+        // A black goo layer behind the two shapes: blurred, then thresholded by an AGSL shader, so
+        // the bubble grows out of the pill instead of appearing next to it.
+        if (bubbleEvent != null && animationsEnabled) {
+            MetaBallGoo(
+                bubbleSize = compactHeight,
+                gap = 8.dp,
+                pillWidth = animatedWidth,
+                pillHeight = animatedHeight,
+                cornerRadius = cornerRadius
+            )
+        }
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Second activity, the detached minimal dot iOS shows next to the island. It scales down
-        // from the pill's size, so the eye reads it as leaving the island rather than popping in.
-        val bubbleEvent = secondary?.takeIf { secondActivityShown }
         AnimatedVisibility(
             visible = bubbleEvent != null,
             enter = fadeIn(animationSpec = tween(if (animationsEnabled) 140 else 0)) +
@@ -638,6 +680,7 @@ fun NovaIslandContent(
 
         }
 
+    }
     }
 }
 
@@ -994,6 +1037,46 @@ private fun CapsuleBody(
                     }
                 }
             }    }
+}
+
+/**
+ * Blurs the pill and the bubble into one silhouette, then thresholds the alpha with an AGSL shader
+ * (Android 13+). The two shapes therefore pull a black neck between them instead of standing apart.
+ * Below 13 there is no RuntimeShader, so the caller keeps the plain slide-and-scale bubble.
+ */
+@Composable
+private fun MetaBallGoo(
+    bubbleSize: Dp,
+    gap: Dp,
+    pillWidth: Dp,
+    pillHeight: Dp,
+    cornerRadius: Dp
+) {
+    if (Build.VERSION.SDK_INT < 33) return
+    val shader = remember { RuntimeShader(META_BALL_AGSL) }
+    val effect = remember(shader) {
+        RenderEffect.createRuntimeShaderEffect(shader, "composable").asComposeRenderEffect()
+    }
+    Box(
+        modifier = Modifier.graphicsLayer {
+            shader.setFloatUniform("cutoff", 0.42f)
+            renderEffect = effect
+        }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(bubbleSize)
+                .blur(META_BALL_BLUR_DP.dp)
+                .background(Color.Black, CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = bubbleSize + gap)
+                .size(pillWidth, pillHeight)
+                .blur(META_BALL_BLUR_DP.dp)
+                .background(Color.Black, RoundedCornerShape(cornerRadius))
+        )
+    }
 }
 
 /**
