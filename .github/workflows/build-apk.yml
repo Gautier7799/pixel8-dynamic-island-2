@@ -2,7 +2,7 @@ name: Build & Publish NOVA ISLAND Pro V3.1 (Material You)
 
 on:
   push:
-    branches: [ main, feature/pixel8-pro-development ]
+    branches: [ main, feature/pixel8-pro-development, feature/nova-sina-slot-layout ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
