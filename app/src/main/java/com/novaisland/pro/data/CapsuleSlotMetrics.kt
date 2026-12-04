@@ -23,6 +23,7 @@ object CapsuleSlotMetrics {
     const val LEADING_TITLE_MIN_DP = 110
     const val LEADING_ICON_MIN_DP = 26
     const val TRAILING_VALUE_MIN_DP = 34
+    const val LEADING_SLOT_SHARE = 0.72f
 
     fun barWidthDp(
         style: String,
@@ -52,9 +53,15 @@ object CapsuleSlotMetrics {
                 horizontalPaddingDp.coerceAtLeast(0) * 2 -
                 cutoutWidthDp.coerceAtLeast(0)
             ).coerceAtLeast(0)
-        val half = usable / 2
-        val trailingWidth = if (half >= TRAILING_VALUE_MIN_DP) half else 0
-        val leadingWidth = if (trailingWidth == 0) usable else half
+        // The right side of Pixel's status bar is visually busier. Keep the compact
+        // information weighted left and reserve only a small, useful value slot on the right.
+        val requestedTrailing = (usable * (1f - LEADING_SLOT_SHARE)).toInt()
+        val trailingWidth = if (requestedTrailing >= TRAILING_VALUE_MIN_DP) {
+            requestedTrailing
+        } else {
+            0
+        }
+        val leadingWidth = usable - trailingWidth
 
         val leading = when {
             leadingWidth >= LEADING_TITLE_MIN_DP -> SlotContent.ICON_AND_TITLE
