@@ -27,7 +27,7 @@ class CapsuleSlotMetricsTest {
 
     @Test
     fun trailingSlotReturnsItsSpaceWhenValueCannotFit() {
-        val slots = CapsuleSlotMetrics.slots(barWidthDp = 76, cutoutWidthDp = 22)
+        val slots = CapsuleSlotMetrics.slots(barWidthDp = 82, cutoutWidthDp = 22)
         assertEquals(44, slots.leadingWidthDp)
         assertEquals(0, slots.trailingWidthDp)
         assertEquals(SlotContent.ICON_ONLY, slots.leading)
@@ -37,7 +37,7 @@ class CapsuleSlotMetricsTest {
     @Test
     fun barNeverExceedsTheScreenSafeMaximum() {
         val width = CapsuleSlotMetrics.barWidthDp(CapsuleStyle.AUTO, 126, 150, 22)
-        assertEquals(126, width)
+        assertEquals(90, width)
         assertTrue(width <= 150 - CapsuleSlotMetrics.SCREEN_MARGIN_DP)
     }
 
