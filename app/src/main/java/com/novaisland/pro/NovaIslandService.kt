@@ -200,9 +200,10 @@ private fun formatRemaining(millis: Long): String {
     return "%d:%02d".format(total / 60, total % 60)
 }
 
-/** Compact capsule dimensions per preset; AUTO hugs the camera cutout of the device. */
+/** Compact capsule dimensions per preset; AUTO follows the horizontal iPhone Dynamic Island proportion. */
 private fun capsuleWidth(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
-    CapsuleStyle.AUTO -> max(cutoutDp + 14, 30).dp
+    // Pixel 8's ~22dp punch-hole becomes a 126dp-wide horizontal slot, not a circular dot.
+    CapsuleStyle.AUTO -> max(cutoutDp + 104, 112).dp
     CapsuleStyle.COMPACT -> 84.dp
     CapsuleStyle.IPHONE -> 126.dp
     CapsuleStyle.LARGE -> 158.dp
@@ -211,7 +212,8 @@ private fun capsuleWidth(style: String, cutoutDp: Int, customDp: Int): Dp = when
 }
 
 private fun capsuleHeight(style: String, cutoutDp: Int, customDp: Int): Dp = when (style) {
-    CapsuleStyle.AUTO -> max(cutoutDp + 8, 20).dp
+    // A shallow 37dp profile keeps the slot distinctly pill-shaped.
+    CapsuleStyle.AUTO -> max(cutoutDp + 15, 34).dp
     CapsuleStyle.COMPACT -> 26.dp
     CapsuleStyle.IPHONE -> 37.dp
     CapsuleStyle.LARGE -> 40.dp
